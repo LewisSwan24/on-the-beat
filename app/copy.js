@@ -179,6 +179,8 @@ export const LEAVE = {
 export const REPORT = {
   goes: 'goes to the venue team, with the time and the room.',
   sent: 'reported. the venue team has it.',
+  later: 'not sent yet: no signal. it goes to the team when the signal is back, if you keep the app open.',
+  blockLater: 'no signal. the block holds as soon as it is back, if you keep the app open.',
   noTeam: 'No venue team on the app here',
   noTeamSub: 'nobody at this venue reads reports tonight. for anything urgent, find staff or security in person. blocking still works.',
 };

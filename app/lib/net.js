@@ -12,10 +12,20 @@
 // A socket can die without closing: it reads open, takes every send and
 // fires nothing. So the phone asks every two seconds, and six seconds of
 // hearing nothing at all is taken as death.
+//
+// What was tapped in those six seconds may never have arrived. So every action
+// carries a name of its own (`once`) and is kept until an answer to a ping sent
+// after it: one that got none is sent again on the next socket, and the relay
+// does each name once.
 
 const PING_EVERY = 2000;
 const DEAF_MS = 6000;
 const QUEUE_MAX = 40;
+// The relay closes a socket that sends more than 40 frames at once (relay/server.js FRAMES_AT_ONCE): a phone back after a
+// long gap sends this many, its join and its standing facts among them, and the rest one at a time.
+const BURST = 34;
+const DRIP_MS = 100;
+const MUST = ['block', 'report', 'unclip'];   // what is never dropped to make room for something else
 
 /**
  * The order facts are re-said in. The wristband's switches first: they touch nothing in the room, and a
@@ -31,7 +41,13 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
   let closed = false;
   let retry = null;
   let backoff = 500;
-  const queue = [];
+  let queue = [];    // actions waiting for a way through, oldest first
+  let sent = [];     // [{ m, after }]: actions sent on this socket that may not have arrived; `after` is how many pings went before
+  let pings = 0, pongs = 0;   // on this socket
+  let letIn = false; // the relay has shown this socket its room: until then an answer to a ping says nothing of being heard
+  let drip = null;
+  let count = 0;
+  const page = Math.random().toString(36).slice(2, 8);
   // What this phone is, re-said on every join.
   const said = Object.fromEntries(SAID_ORDER.map((k) => [k, null]));
 
@@ -39,11 +55,33 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
   const raw = (m) => ws?.send(JSON.stringify(m));
   const isOpen = () => ws && ws.readyState === 1;
 
+  function put(m) {
+    raw(m);
+    if (!m.data) sent = [...sent, { m, after: pings }].slice(-QUEUE_MAX);   // a clip is too big to say twice
+  }
+  /** Sends what waits: `n` at once, and the rest one at a time. */
+  function flush(n) {
+    clearTimeout(drip);
+    drip = null;
+    if (!isOpen()) return;
+    for (const m of queue.splice(0, n)) put(m);
+    if (queue.length) drip = setTimeout(() => flush(1), DRIP_MS);
+  }
+  function wait(m) {
+    queue.push(m);
+    if (queue.length <= QUEUE_MAX) return;
+    const at = queue.findIndex((x) => !MUST.includes(x.t));
+    queue.splice(at < 0 ? 0 : at, 1);
+  }
+
   function open() {
     clearTimeout(retry);
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     const sock = new WebSocket(proto + location.host + '/api/ws');
     ws = sock;
+    pings = 0;
+    pongs = 0;
+    letIn = false;
     status('connecting');
     sock.onopen = () => {
       if (ws !== sock) return;
@@ -51,8 +89,9 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       backoff = 500;
       // NOT NOW rides on the join: it counts only if the join makes the person anew.
       raw({ t: 'join', venue, me, ...(said.invisible?.on ? { quiet: true } : {}) });
-      for (const k of SAID_ORDER) if (said[k]) raw({ ...said[k], again: true });
-      for (const m of queue.splice(0)) raw(m);
+      const facts = SAID_ORDER.filter((k) => said[k]);
+      for (const k of facts) raw({ ...said[k], again: true });
+      flush(BURST - facts.length);
       status('live');
     };
     sock.onmessage = (e) => {
@@ -60,8 +99,9 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       heard = Date.now();
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.t === 'view') onView?.(m.view);
-      else if (m.t !== 'pong') onMessage?.(m);
+      if (m.t === 'view') { letIn = true; onView?.(m.view); }
+      else if (m.t === 'pong') { pongs += 1; if (letIn) sent = sent.filter((x) => pongs <= x.after); }
+      else onMessage?.(m);
     };
     sock.onclose = () => { if (ws === sock) again(); };
     sock.onerror = () => {};
@@ -71,6 +111,11 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
     if (closed) return;
     const old = ws;
     ws = null;
+    // What may not have arrived goes back to the front of what waits.
+    queue = [...sent.map((x) => x.m), ...queue];
+    sent = [];
+    clearTimeout(drip);
+    drip = null;
     if (old) {
       old.onopen = old.onmessage = old.onclose = old.onerror = null;
       try { old.close(); } catch { /* already gone */ }
@@ -83,6 +128,7 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
   const beat = setInterval(() => {
     if (!isOpen()) return;
     if (Date.now() - heard > DEAF_MS) { again(); return; }
+    pings += 1;
     raw({ t: 'ping' });
   }, PING_EVERY);
 
@@ -96,8 +142,8 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
     live: () => !!isOpen(),
     /** An action. Sent now, or kept and sent when the signal comes back. */
     send(m) {
-      if (isOpen()) raw(m);
-      else if (queue.length < QUEUE_MAX) queue.push(m);
+      const named = { ...m, once: page + (count += 1).toString(36) };
+      if (isOpen() && !queue.length) put(named); else wait(named);
     },
     /** A standing fact about this phone, sent now and re-said after every reconnect. */
     say(kind, m) {
@@ -116,6 +162,7 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       closed = true;
       clearInterval(beat);
       clearTimeout(retry);
+      clearTimeout(drip);
       window.removeEventListener('online', onOnline);
       const old = ws;
       ws = null;

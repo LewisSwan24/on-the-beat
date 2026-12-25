@@ -80,6 +80,11 @@ was red-teamed and hardened. A red/blue pass found and closed:
 - **Rooms that never emptied.** A venue with nobody in it, nobody in its grace
   window, no clip still loading and no wristband still worn is now reclaimed, so
   a long-lived relay does not keep a room object for every venue anyone typed.
+- **Doing something and leaving at once.** A block or a report used to need the
+  other person still in the room, and was dropped without a word when they had
+  left or their phone had slept for two minutes. Since Dec 2026 both reach
+  anyone who was here tonight (`resolveTonight` in `relay/room.js`), and a block
+  holds when they come back.
 - **A flood of reports.** One phone could send 1,100 reports in 71 s at
   the pace the frame budget allows, fill a venue's staff list at a thousand,
   push out a real one and make the relay send that list to staff 633 times

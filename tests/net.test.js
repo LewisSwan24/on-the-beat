@@ -78,3 +78,33 @@ test('practice is re-said on every connection while it runs, before anything tha
   FakeSocket.all[0].drop();
   n.forget('practice');
 });
+
+test('a block tapped in the seconds before the phone notices its signal is gone is sent again, under the same name', () => {
+  const n = open();
+  const [one] = FakeSocket.all;
+  one.open();
+  one.onmessage({ data: JSON.stringify({ t: 'view', view: {} }) });
+  n.send({ t: 'block', handle: 'h1' });
+  const first = one.sent.at(-1);
+  assert.equal(first.t, 'block');
+  assert.ok(first.once, 'it carries a name of its own');
+  one.drop();
+  return new Promise((r) => setTimeout(r, 1600)).then(() => {
+    const two = FakeSocket.all.at(-1);
+    assert.notEqual(two, one);
+    two.open();
+    assert.deepEqual(two.sent.filter((m) => m.t === 'block'), [first]);
+  });
+});
+
+test('with more waiting than the phone keeps, a block and a report are not what is dropped', () => {
+  const n = open();
+  for (let i = 0; i < 40; i += 1) n.send({ t: 'wave', handle: 'w' + i });
+  n.send({ t: 'block', handle: 'h1' });
+  n.send({ t: 'report', handle: 'h1', why: 'x' });
+  const [sock] = FakeSocket.all;
+  sock.open();
+  return new Promise((r) => setTimeout(r, 1500)).then(() => {   // the rest of a full queue goes one at a time
+    assert.deepEqual(sock.sent.slice(-2).map((m) => m.t), ['block', 'report']);
+  });
+});

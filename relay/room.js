@@ -302,11 +302,12 @@ export function createRoom({
   // writes any of it down: a room carried across a restart works its handles out again, the same ones. What is held is
   // counted against the ledger, and a pair that finds it spent is worked out and not kept: the handle is the same either way.
   const handles = new Map();   // viewer -> Map(target -> handle)
+  const handleOf = (viewer, target) => createHash('sha256').update(salt + '|' + viewer + '|' + target).digest('hex').slice(0, 10);
   const handle = (viewer, target) => {
     let row = handles.get(viewer);
     const kept = row?.get(target);
     if (kept !== undefined) return kept;
-    const h = createHash('sha256').update(salt + '|' + viewer + '|' + target).digest('hex').slice(0, 10);
+    const h = handleOf(viewer, target);
     if (ledger.held < ledger.max) {
       if (!row) handles.set(viewer, (row = new Map()));
       row.set(target, h);
@@ -318,6 +319,17 @@ export function createRoom({
   /** Which person a viewer means by a handle they were shown, or null. */
   function resolve(viewer, h) {
     for (const id of people.keys()) if (id !== viewer && handle(viewer, id) === h) return id;
+    return null;
+  }
+
+  /**
+   * The same for a block or a report, which hold for the night: also somebody who has left since, or whose phone went to
+   * sleep, so neither is lost because they went first.
+   */
+  function resolveTonight(viewer, h) {
+    const here = resolve(viewer, h);
+    if (here) return here;
+    for (const id of tombs.keys()) if (id !== viewer && !people.has(id) && handleOf(viewer, id) === h) return id;
     return null;
   }
 
@@ -881,7 +893,7 @@ export function createRoom({
 
   /** Instant, silent, and permanent for tonight. Also ends any match between them. */
   function block(viewer, h) {
-    const t = resolve(viewer, h) ?? matchOther(viewer, h);
+    const t = resolveTonight(viewer, h) ?? matchOther(viewer, h);
     if (!t) return false;
     if (!blocks.has(viewer)) blocks.set(viewer, new Set());
     blocks.get(viewer).add(t);
@@ -913,7 +925,7 @@ export function createRoom({
    */
   function report(viewer, h, why = '') {
     if (!people.has(viewer)) return false;
-    const t = h ? (resolve(viewer, h) ?? matchOther(viewer, h) ?? endedOther(viewer, h)) : null;
+    const t = h ? (resolveTonight(viewer, h) ?? matchOther(viewer, h) ?? endedOther(viewer, h)) : null;
     if (h && !t) return false;
     reports.push({
       id: 'r' + nextReport++, at: now(), from: viewer, about: t,

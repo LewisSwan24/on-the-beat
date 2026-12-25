@@ -61,6 +61,7 @@ const NEAR_TICK_MS = 5000;            // how often each room works out who is ne
 const PUSH_GAP_MS = 100;              // a room's views go out at most this often: a burst of changes is one push
 const PUSH_SLACK = 4;                 // and a room waits this many times what its pushes cost, so pushing is a quarter of the relay's time at most
 const PUSH_GAP_MAX_MS = 2000;         // however much a push costs, a room's views are never held longer than this
+const ONCE_KEPT = 4000;              // the newest actions a room remembers having done, so that one said again is not done twice
 const FRAMES_AT_ONCE = 40;            // frames one socket may send at once: far past a reconnect's burst
 const FRAMES_A_SECOND = 20;           // and the rate it earns them back; a phone or a band says one every two seconds
 // Nothing a phone or a band says comes near this size but a clip, so a frame this big is charged to a budget of its own
@@ -1222,6 +1223,14 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const r = ws.r;
     if (!r) return;
     const room = r.room, me = ws.me;
+    // An action said again on a new socket, because its phone could not tell whether it had arrived (app/lib/net.js): done once.
+    if (typeof m.once === 'string' && m.once.length <= 24) {
+      r.once ??= new Set();
+      const name = me + '|' + m.once;
+      if (r.once.has(name)) return;
+      r.once.add(name);
+      if (r.once.size > ONCE_KEPT) r.once.delete(r.once.values().next().value);
+    }
     switch (m.t) {
       case 'profile': room.setProfile(me, { name: m.name, contact: m.contact }); break;
       case 'arm':
