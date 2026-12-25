@@ -560,3 +560,35 @@ h1 { margin: 0; font-weight: 400; }
 
 /* The screen's edge, lit once with a buzz: one slow rise and fall, or a steady second where movement is turned down. */
 .buzzflash { position: fixed; inset: 0; z-index: 90; pointer-events: none; border: 8px solid #fff; border-radius: 12px; opacity: 0; animation: buzzflash 1s ease-in-out; }
+@keyframes buzzflash { 0%, 100% { opacity: 0; } 40%, 60% { opacity: .9; } }
+[data-motion='less'] .buzzflash { animation: none; opacity: .9; }
+@media (prefers-reduced-motion: reduce) { .buzzflash { animation: none; opacity: .9; } }
+.quietly { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.seen { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid var(--c, var(--line-2)); border-radius: 18px; background: var(--ink-1); }
+
+/* Words on the whole screen: white on black, as large as they fit. */
+.bigwords { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px); border: none; background: #000; color: #fff; text-align: center; overflow-y: auto; }
+.bigwords .said { font-family: var(--sans); font-weight: 700; line-height: 1.12; overflow-wrap: anywhere; }
+.bigwords[data-size='xl'] .said { font-size: min(22vw, 24vh); }
+.bigwords[data-size='l'] .said { font-size: min(14vw, 15vh); }
+.bigwords[data-size='m'] .said { font-size: min(9.5vw, 10vh); }
+.bigwords .micro { color: var(--text-2); }
+.tileplay { border: 0; background: none; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 34px; color: #fff; text-shadow: 0 0 16px rgba(0,0,0,.8); }
+.scr .h1:focus { outline: none; }
+.invite { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding-bottom: 26px; }
+.invite svg { display: block; width: min(72vw, 300px); height: auto; border-radius: 18px; }
+
+/* The system's own colours (Windows contrast themes): what is drawn only with a background gets an edge or keeps its colour. */
+@media (forced-colors: active) {
+  .cta, .btn-s, .chip, .row, .tile, .keep, .mate, .talk, .notice, .intent { border: 1px solid ButtonText; }
+  .chip.on, .chip[aria-pressed="true"], button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .dot, .sdot, .dots i, .wavedot, .switch .knob { forced-color-adjust: none; }
+  .switch .knob { background: ButtonText; }
+  .switch[aria-checked="true"] .knob { background: Highlight; }
+  .bandface, .beacon, .bigwords, .invite svg, .holdup { forced-color-adjust: none; }
+}
+.loud { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding: calc(env(safe-area-inset-top, 0px) + 28px) 24px calc(env(safe-area-inset-bottom, 0px) + 28px); background: #FFD23F; color: #000; overflow-y: auto; }
+.loud .label { color: #000; }
+.loud .said { font-family: var(--sans); font-weight: 700; font-size: clamp(30px, 10vw, 54px); line-height: 1.12; overflow-wrap: anywhere; }
+.loud button { min-height: 60px; border: 0; border-radius: 18px; background: #000; color: #fff; font: 700 18px/1.2 var(--sans); letter-spacing: .04em; cursor: pointer; }
+.loud button:focus-visible { outline: 3px solid #000; outline-offset: 3px; }

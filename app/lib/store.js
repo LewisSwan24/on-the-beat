@@ -5,6 +5,7 @@
 // A night gets its own random id, so a person is not the same stranger to the
 // relay two nights running.
 
+import { pronounOf, tonguesOf } from '../../relay/ways.js';
 import { looksOf } from './looks.js';
 import { nightOf } from './phase.js';
 
@@ -25,6 +26,19 @@ export function load() {
     looks: looksOf(s.looks),            // language, text size and the rest: this phone's own, kept for good
     bandSound: s.bandSound !== false,   // the wristband's sound switch: the person's own, on unless kept off
     bandBeat: s.bandBeat !== false,     // its beat switch, the same way
+    tellOffered: s.tellOffered === true,   // notifications, offered once: the first time a card went on with no wristband
+    bandSlow: s.bandSlow === true,      // whether its face and a choice on it wait twice as long
+    bandDim: s.bandDim === true,        // whether it is kept dimmer than it need be
+    between: s.between === true,        // meet between the sets, not during one
+    justTwo: s.justTwo === true,        // never asked to let a third person into a meeting
+    pronoun: pronounOf(s.pronoun),      // how this person would like to be spoken of, for the people they match with
+    tongues: tonguesOf(s.tongues),      // the languages this person speaks or signs, for the people they match with
+    helpLow: s.helpLow === true,        // every ask for help kept off this person's own screens
+    noArea: s.noArea === true,          // no guest is shown which area this person is in
+    staffed: s.staffed === true,        // meet where the venue's staff can see, where the venue has marked some spots so
+    quieter: s.quieter === true,        // meet at a quieter spot, where the venue has marked some
+    stepFree: s.stepFree === true,      // meet only at step-free spots, where the venue has marked some
+    bandCalm: s.bandCalm === true,      // and its calm switch: nothing on it blinks or flashes
     guideSeen: s.guideSeen === true,   // the wristband guide's practice, once run or put off: kept for good
     nights: s.nights && typeof s.nights === 'object' ? s.nights : {},
     kept: Array.isArray(s.kept) ? s.kept : [],

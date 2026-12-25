@@ -57,6 +57,10 @@ export const FINISH = {
   thanksSub: 'Finish with a high five, a wave or a quick “enjoy the show”.',
   thanksWho: (name) => name + ' is heading off',
   yes: 'FINISH',
+  cant: 'Can’t make it',
+  cantSub: 'they are told right away, kindly. nobody is blocked.',
+  cantSaid: 'they know. no hard feelings.',
+  cantThem: (name) => name + ' can’t make it after all. it happens.',
   no: 'NOT YET',
 };
 
@@ -272,6 +276,11 @@ export const matchName = (m) => m?.name || (m?.intent === 'dance' ? 'Someone fro
 export const MEET = {
   look: 'Look for a wristband or phone showing',
   held: 'no wristband? hold this screen up: theirs shows the same number.',
+  out: 'the number has gone out. still looking for each other?',
+  again: 'BRING THE NUMBER BACK',
+  againSub: 'it lights up for both of you again, at the same spot.',
+  back: 'the number is back for you both.',
+  theyLook: (name) => name + ' is still looking for you. the number is back.',
 };
 
 /** Between MEET and FOUND: telling each other where you are, and holding the number up. */
@@ -284,6 +293,18 @@ export const TALK = {
   you: 'you',
   holdUp: 'HOLD IT UP',
   holdUpSub: 'tap anywhere to put it down',
+};
+
+/** Words on the whole screen, for a room too loud to talk in or a person who would rather show than say. */
+export const BIG = {
+  title: 'Say it on the screen',
+  sub: 'for when it is too loud, or you would rather show it. nothing is sent.',
+  ready: ['Hi! It’s me :)', 'I can’t hear you. Type it here?', 'Shall we go somewhere quieter?', 'One moment!', 'I need to go. Nice to meet you!'],
+  placeholder: 'your own words',
+  read: 'they read',
+  aloud: 'SAY IT ALOUD',
+  show: 'SHOW IT',
+  down: 'tap to put it down',
 };
 
 /** Bringing someone else in: this app's address with tonight's venue in it, as a code or a link. */
@@ -312,6 +333,48 @@ export const FRIEND = {
   failed: 'your phone wouldn’t share it. send them a message yourself.',
 };
 
+/** Meeting at another time or place than the one given: asked, and agreed on by everyone in it. */
+export const PLAN = {
+  title: 'When and where',
+  change: 'CHANGE IT',
+  cancel: 'LEAVE IT',
+  when: 'when',
+  where: 'where',
+  ask: 'ASK THEM',
+  sub: 'it changes once they say yes. nobody has to say why.',
+  asks: (name) => name + ' would rather meet:',
+  yes: 'YES, THAT WORKS',
+  no: 'KEEP IT AS IT IS',
+  stepFree: 'step-free',
+  quieter: 'quieter',
+  staffed: 'staff can see it',
+  find: 'How to find it:',
+  between: (at) => 'you meet between the sets, at ' + at + ', so nobody misses a song.',
+  seated: (at) => 'it’s a seated show, so you meet at ' + at + '. nobody has to leave their row before that.',
+  then: 'SEE YOU THEN',
+  onWay: 'ON MY WAY',
+  told: 'they know you are on your way.',
+  waited: (n) => 'you have waited ' + n + ' minutes. that is long enough, if you want it to be.',
+  waitedSub: 'they are told kindly, and nobody is asked why.',
+  waitedOff: 'CALL IT OFF',
+  there: 'I’M AT THE SPOT',
+  toldThere: 'they know you are at the spot.',
+  theyWait: (name, at) => name + ' has been at the spot since ' + at + '.',
+  away: (name) => name + '’s phone is out of reach just now. they may still be on their way, or not. nobody says you have to wait.',
+  theyCome: (name, at) => name + ' said at ' + at + ': on my way.',
+  waiting: 'you asked for this. waiting for a yes:',
+  takeBack: 'TAKE IT BACK',
+  later: 'the number comes back two minutes before.',
+  news: {
+    asked: (name) => name + ' asks to meet at another time or place.',
+    venue: (spot) => 'The venue closed that spot. You now meet ' + spot + '.',
+    moved: (when, spot) => 'Agreed: ' + when + ', ' + spot + '.',
+    coming: (name) => name + ' is on the way.',
+    there: (name, spot) => name + ' is at the spot: ' + spot + '.',
+    stayed: 'They would rather keep the time and place as they are.',
+  },
+};
+
 /** What helps you when you meet (relay/ways.js): ready lines, for the people you matched with. */
 export const HELPS = {
   title: 'What helps you?',
@@ -335,6 +398,16 @@ export const ABOUT = {
   full: 'that is as many as fit. take one off first.',
 };
 
+export const LOOK = {
+  title: 'How will they spot you?',
+  sub: 'they see this until you have found each other.',
+  placeholder: 'red cap, green jacket…',
+  save: 'SAVE',
+  saved: 'saved. they can see it now.',
+  gone: 'taken back.',
+  theirs: 'Look for',
+};
+
 /** A list too long to read: some of it at a time. */
 export const OTHERS = { line: (n, of) => 'showing ' + n + ' of ' + of + ' here', next: 'SHOW OTHERS' };
 
@@ -354,6 +427,17 @@ export const SHOW = {
   same: 'YOUR SONG TOO',
   wavedLabel: 'Take your wave back',
   askedLabel: 'Take your ask back',
+};
+
+/** Something to ask first, for whoever finds that the hard part. Both phones show the same one. */
+export const STARTERS = {
+  title: 'Not sure what to say?',
+  sub: 'they see the same question.',
+  next: 'ANOTHER ONE',
+  hi: ['How did you end up at this show?', 'What was the last concert you went to?', 'Which song do you hope they play?', 'Who would you bring if you had one more ticket?', 'Do you go to the front, or stay by the bar?', 'What did you listen to on the way here?'],
+  song: ['Why that song first?', 'Which song would you end the night on?', 'Which song do you always skip?', 'What was the first song of theirs you heard?', 'Which song is better live than recorded?'],
+  dance: ['Who taught you that move?', 'Which song gets you dancing every time?', 'Do you dance at home when nobody is looking?', 'What was the best crowd you ever danced in?'],
+  guess: ['Which question got you?', 'Did you guess, or did you know?', 'What is one thing about them that should be in the quiz?', 'How long have you been a fan?'],
 };
 
 /** Turning the band off and on, said where the band is talked about: the sheet, and How this works. */
@@ -725,6 +809,7 @@ export const GUIDE = {
     { group: 'card', face: ['your card', 'HOLD SIDE TO SHOW'], facePress: '', faceHold: '', sidePress: 'the next card', sideHold: 'comes back on this card' },
     { group: 'meet', face: ['a number', 'MEET'], facePress: 'stops the blinking, and nothing else', faceHold: 'NOT NOW', sidePress: 'stops the blinking, and nothing else', sideHold: '' },
     { group: 'meet', face: ['a number', 'HOLD SIDE: FOUND'], facePress: '', faceHold: 'NOT NOW', sidePress: 'opens the chooser', sideHold: 'we found each other' },
+    { group: 'meet', face: ['a number', "THEY'RE COMING", "THEY'RE HERE"], facePress: 'stops the blinking, and nothing else', faceHold: 'NOT NOW', sidePress: 'opens the chooser', sideHold: 'we found each other' },
     { group: 'meet', face: ['a number', 'FOUND: WAITING'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
     { group: 'meet', face: ['SOMEONE WAVED', 'HOLD SIDE: WAVE BACK', 'WAITING - HOLD SIDE'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: 'waves back to the newest; so does raising your wrist and waving' },
     { group: 'meet', face: ['WAVE BACK', 'SENDING'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },

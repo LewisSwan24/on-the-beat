@@ -2,6 +2,7 @@
 // MEET, what the relay goes by when it picks a time and a place.
 import { ABOUT, MEETING, SETTINGS } from '../copy.js';
 import { Back } from '../ui.jsx';
+import { AboutForm } from './Plan.jsx';
 import { Toggle } from './Settings.jsx';
 
 function Page({ title, sub, onBack, children }) {

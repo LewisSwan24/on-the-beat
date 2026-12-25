@@ -2,7 +2,7 @@
 // person's own choices, kept for good beside their name (store.js) and told to nobody: the relay never hears of them.
 
 import { setLang } from '../i18n/index.js';
-import { setBuzz, setStill } from './device.js';
+import { setBuzz, setFlash, setStill } from './device.js';
 
 export const TEXT = [['', 'Normal'], ['l', 'Large'], ['xl', 'Larger']];
 

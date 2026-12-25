@@ -14,6 +14,13 @@ import { INTENTS, cardOf } from './cards.js';
 /** Pairing codes: letters only, none that look like another (no I, L or O). */
 export const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const MEET_MS = 15 * 60_000;   // the number shows while the two of you find each other
+const MEET_EARLY_MS = 2 * 60_000;     // a meeting set for later: the number is back this long before its time
+
+/** Is a meeting's number showing: fifteen minutes from the yes, or from the time its people agreed on for later. */
+export function meetingOpen(m, now) {
+  if (m.foundAt || m.finishedAt) return false;
+  return m.meetAt ? now >= m.meetAt - MEET_EARLY_MS && now < m.meetAt + MEET_MS : now - m.at < MEET_MS;
+}
 export const FOUND_SHOW_MS = 60_000;  // found by both: a band still plays it this long, if it was out of reach
 export const CALLED_SHOW_MS = 60_000; // the opener named: a band whose person called it still plays it this long
 export const GUESSED_SHOW_MS = 20_000; // LET'S GUESS: an answer, right or wrong, still plays this long after it was given
@@ -127,9 +134,8 @@ export function bandShow({ view = null, battery = null, code = null, check = nul
   const asked = view.matches.filter((m) => m.finishAsked === 'them' && !m.finishedAt).sort((a, b) => b.at - a.at)[0];
   if (asked) return { kind: 'finish', big: 'FINISH?', small: 'SIDE: YES FACE: NO', number: String(asked.number), dim, ...about, ...plays };
   const meet = view.matches
-    .filter((m) => now - m.at < MEET_MS && !m.foundAt && !m.finishedAt)
-    .sort((a, b) => b.at - a.at)[0];
-  if (meet) return { kind: 'meet', intent: meet.intent, big: String(meet.number), small: meet.found ? 'FOUND: WAITING' : 'MEET', dim, ...about, ...waved, ...plays };
+    .filter((m) => meetingOpen(m, now))
+    .sort((a, b) => (b.meetAt ?? b.at) - (a.meetAt ?? a.at))[0];
   const card = cardOf(view.me.armed);
   if (!card) return { kind: 'off', battery, ...about, ...plays };
   if (card.id === 'guess' && quiz?.done && lately(SCORE_SHOW_MS)) {
@@ -145,6 +151,9 @@ const SMALL = {
   song: (view) => short(view.me.pick, 16),
 };
 
+const THERE_SHOW_MS = 10 * 60_000;   // `THEY'RE HERE` stands longer: they are at the spot, waiting
+const ON_WAY_SHOW_MS = 60_000;   // `THEY'RE COMING` stands under the number this long, and then it is MEET again
+export const OK_NUMBER = '00';
 /**
  * What a woken band says under its card, and when the venue last spoke to its person: help on the way or a notice for
  * half a minute, else the meeting set for later, else the next thing in the show. `times` are the show's, those it was
@@ -188,6 +197,20 @@ export function bandNext({ view, times, clockOf, now, back = null, battery = nul
   const at = mins(clockOf(now));
   const to = NEXT_NAMES.find(([k]) => /^\d{1,2}:\d{2}$/.test(times?.[k] ?? '') && mins(times[k]) > at);
   return { news: 0, next: to ? to[1] + ' ' + times[to[0]] : '' };
+}
+
+/**
+ * On a seated night, how many minutes until people can leave their row: the break, or the end. Null when they can now,
+ * before the support or in the break itself, and when the times that say so were not given.
+ */
+export function minsToGap(times, clock) {
+  const at = mins(clock);
+  const t = (k) => (isClock(times?.[k]) ? mins(times[k]) : null);
+  const [support, pause, headline, end] = [t('support'), t('break'), t('headline'), t('end')];
+  if (support !== null && at < support) return null;
+  if (pause !== null && at >= pause && (headline === null || at < headline)) return null;
+  const next = [pause, end].filter((x) => x !== null && x > at).sort((a, b) => a - b)[0];
+  return next === undefined || next - at <= 5 ? null : next - at;   // five minutes off is as good as now
 }
 
 /** A fresh code, not one that is already waiting to be typed. */

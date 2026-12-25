@@ -41,6 +41,23 @@ export const setStill = (on) => { stillOn = on; };
 let hushOn = false;
 export const setHush = (on) => { hushOn = on; };
 
+// The screen's edge lit once with each buzz, for a phone with no motor or a person who cannot feel it. Once, slowly, and
+// never twice within FLASH_GAP_MS, so however much happens it does not strobe.
+let flashOn = false;
+let flashedAt = -Infinity;
+const FLASH_GAP_MS = 1500;
+export const setFlash = (on) => { flashOn = on; };
+function flash() {
+  const body = globalThis.document?.body;
+  if (!flashOn || !body || performance.now() - flashedAt < FLASH_GAP_MS) return;
+  flashedAt = performance.now();
+  const el = document.createElement('div');
+  el.className = 'buzzflash';
+  el.setAttribute('aria-hidden', 'true');
+  body.append(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
 /** One of BUZZ by its name, or a length in ms. `urgent` goes through the headline's hush. */
 export const buzz = (what, { urgent = false } = {}) => {
   if (hushOn && !urgent) return;

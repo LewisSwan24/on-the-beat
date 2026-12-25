@@ -233,6 +233,50 @@ function PlansPanel({ plans, full, onPlan, onDrop }) {
 /** A count as the relay gives it: a number, or "under 5" where a number would point at people. */
 const countOf = (c) => (c?.few ? 'under 5' : String(c?.n ?? 0));
 
+function SeatedPanel({ on, onSet }) {
+  return (
+    <section className="staff-opener" aria-label="Seated show">
+      <div className="label">Seated show</div>
+      <p className="small">When it is on, people who match are told to meet at the break or after the show, not in the middle of a song. It goes by tonight's times.</p>
+      <div className="staff-line">
+        <span className="body">{on ? 'On for tonight.' : 'Off: people meet straight away.'}</span>
+        <button type="button" className="btn-s" aria-pressed={on} onClick={() => onSet(!on)}>{on ? 'TURN IT OFF' : 'TURN IT ON'}</button>
+      </div>
+    </section>
+  );
+}
+
+/** Where people meet: a spot shut for tonight, and which are step-free. The last one open stays open. */
+function PlacesPanel({ places, onSet, onFind }) {
+  const { all, shut, easy, quieter = [], staffed = [], find = {} } = places;
+  const [draft, setDraft] = useState({});
+  const flip = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  return (
+    <section className="staff-opener staff-cards" aria-label="Meeting spots">
+      <div className="label">Meeting spots</div>
+      <p className="small">Close one that is roped off or too full: anyone on their way there is sent to another. Mark the step-free ones, the ones away from the speakers, and the ones your team can see from where it stands, for guests who ask for them. A line on how to find each one goes to the people meeting there.</p>
+      {all.map((x) => {
+        const isShut = shut.includes(x);
+        const last = !isShut && all.length - shut.length === 1;
+        return (
+          <div key={x} className="staff-line staff-place">
+            <span className="body">{x.split(' — ')[0]}</span>
+            <button type="button" className="btn-s" aria-pressed={easy.includes(x)} onClick={() => onSet(shut, flip(easy, x), quieter, staffed)}>STEP-FREE</button>
+            <button type="button" className="btn-s" aria-pressed={quieter.includes(x)} onClick={() => onSet(shut, easy, flip(quieter, x), staffed)}>QUIETER</button>
+            <button type="button" className="btn-s" aria-pressed={staffed.includes(x)} onClick={() => onSet(shut, easy, quieter, flip(staffed, x))}>STAFF CAN SEE IT</button>
+            <button type="button" className="btn-s" disabled={last} onClick={() => onSet(flip(shut, x), easy, quieter, staffed)}>{isShut ? 'OPEN' : 'CLOSE'}</button>
+            <form className="staff-line staff-find" onSubmit={(e) => { e.preventDefault(); if (onFind(x, (draft[x] ?? '').trim()) !== false) setDraft(({ [x]: _, ...rest }) => rest); }}>
+              <input className="staff-input" value={draft[x] ?? find[x] ?? ''} onChange={(e) => setDraft({ ...draft, [x]: e.target.value.slice(0, INFO_MAX) })}
+                placeholder="How to find it" aria-label={'How to find it: ' + x.split(' — ')[0]} autoComplete="off" />
+              {draft[x] !== undefined && draft[x].trim() !== (find[x] ?? '') ? <button type="submit" className="btn-s">SAVE</button> : null}
+            </form>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** How the room is doing: counts only, never who. */
 function PulsePanel({ pulse }) {
   const cells = [['Here now', pulse.here], ...CARDS.map((c) => [c.label, pulse.cards?.[c.id]]), ['Matched', pulse.matched], ['Found each other', pulse.found]];
@@ -476,6 +520,7 @@ export default function Staff() {
   const [plans, setPlans] = useState(undefined);     // notices waiting for their time: undefined until told
   const [planFull, setPlanFull] = useState(false);   // the relay did not keep the last one
   const [pulse, setPulse] = useState(null);
+  const [places, setPlaces] = useState(undefined);
   const [awake, setAwake] = useState(false);   // this screen kept on, for a tablet at the desk
   useEffect(() => (awake ? holdScreen() : undefined), [awake]);
   const [teamName, setTeamName] = useState(staffName);
@@ -560,6 +605,7 @@ export default function Staff() {
       setPlanFull(false);
       return;
     }
+    if (m.t === 'places') { setPlaces(Array.isArray(m.places?.all) ? m.places : undefined); return; }
     if (m.t === 'plan') { setPlanFull(m.ok === false); return; }
     if (m.t === 'pulse') { setPulse(m.pulse && typeof m.pulse === 'object' ? m.pulse : null); return; }
     if (m.t === 'times') {

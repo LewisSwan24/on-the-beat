@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FINISH, HELP, HUE, JOIN, MEET, PACKED, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
+import { BIG, FINISH, HELP, HUE, JOIN, LOOK, MEET, PACKED, PLAN, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
 import { alsoLine, finishRows } from '../lib/group.js';
 import { reducedMotion } from '../lib/device.js';
 import { scoreText } from '../lib/guess.js';
@@ -8,10 +8,12 @@ import { PHASES, hhmm, phaseOf, timesOf } from '../lib/phase.js';
 import { tonightKey } from '../lib/store.js';
 import { Back, Cta, Ghost, HelpLine, Icon, More, Pill } from '../ui.jsx';
 import { PRONOUNS } from '../../relay/ways.js';
+import { AboutForm, Starter, TheirTongues, TheirWays, WhenWhere } from './Plan.jsx';
 import { HoldUp, Talk } from './Talk.jsx';
 
 /** S8 — you both said yes. Now a name, and where to meet. */
 export function Match({ match, number, held, onMyWay, onNotThis, onPick }) {
+  const later = (match.movedBy === 'seated' || match.movedBy === 'between') && match.meetAt > Date.now();
   const full = 'Meet ' + match.spot + '.';
   const [typed, setTyped] = useState(reducedMotion() ? full : '');
   useEffect(() => {
@@ -74,9 +76,11 @@ export function Match({ match, number, held, onMyWay, onNotThis, onPick }) {
           <span aria-hidden="true">{typed}</span>
           {typed.length < full.length ? <span aria-hidden="true" className="caret" style={{ color: 'var(--c)' }}>▍</span> : null}
         </div>
+        {match.find ? <div className="small" translate="no" style={{ marginTop: 4 }}>{match.find}</div> : null}
+        {later ? <div className="small tnum" style={{ marginTop: 6 }}>{PLAN[match.movedBy](hhmm(match.meetAt))}</div> : null}
       </div>
       <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Cta hue={match.intent} onClick={onMyWay}>ON MY WAY</Cta>
+        <Cta hue={match.intent} onClick={onMyWay}>{later ? PLAN.then : 'ON MY WAY'}</Cta>
         <Ghost onClick={onNotThis}>Not this one</Ghost>
       </div>
     </div>
@@ -133,6 +137,14 @@ export function Mate({ match, number, held, talk, show, spots, easy, quieter, st
           <button type="button" className="micro holdup-open" style={{ color: hue.c }} onClick={() => setUp(true)}>{TALK.holdUp}</button>
         </div>
       ) : null}
+      {!number && !match.finishedAt && !match.foundAt && !match.noMore && (match.meetAt ?? match.at) < Date.now() ? (
+        <div className="lede" style={{ marginBottom: 14 }}>
+          <span className="body">{MEET.out}</span>
+          <div className="ready"><button type="button" className="chip on" onClick={onAgain}>{MEET.again}</button></div>
+          <span className="small">{MEET.againSub}</span>
+        </div>
+      ) : null}
+      {match.finishedAt ? null : <button type="button" className="micro holdup-open" onClick={onWords}>{BIG.title}</button>}
       {up && number ? <HoldUp number={number} hue={match.intent} onClose={() => setUp(false)} /> : null}
       {match.foundAt ? (
         <div className="small tnum" style={{ marginBottom: 14, color: 'var(--ok)' }}>{foundBoth(match.foundAt)}</div>
@@ -141,8 +153,18 @@ export function Mate({ match, number, held, talk, show, spots, easy, quieter, st
       ) : (
         <div style={{ marginBottom: 14 }}><Cta hue={match.intent} onClick={onFound}>WE FOUND EACH OTHER</Cta></div>
       )}
+      {match.finishedAt ? null : <TheirWays ways={match.ways} name={name} />}
+      {match.finishedAt ? null : <TheirTongues list={match.tongues} mine={about.tongues} name={name} />}
+      {match.finishedAt || match.foundAt ? null : (
+        <>
+          <WhenWhere key={match.id + (match.movedAt ?? '')} match={match} show={show} spots={spots} easy={easy} quieter={quieter} staffed={staffed} onAsk={onAskMove} onSay={onSayMove} onFriend={onFriend} onWay={onWay} onThere={onThere} waited={waited} onCant={onCant} />
+          {match.look ? <section className="talk plan"><div className="body">{LOOK.theirs} <strong translate="no">{name}</strong>: <strong translate="no">{match.look}</strong></div></section> : null}
+          <AboutForm short {...about} />
+        </>
+      )}
       {talk ? <Talk talk={talk} hue={match.intent} onSend={onNote} /> : null}
-      <div className="keep">
+      {match.finishedAt ? null : <Starter match={match} />}
+      {off && !match.kept ? null : <div className="keep">
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <span className="h2">Keep after tonight</span>
           <span className="small">Only if you both do.</span>
@@ -150,7 +172,7 @@ export function Mate({ match, number, held, talk, show, spots, easy, quieter, st
         <button type="button" className="switch" role="switch" aria-checked={!!match.kept} aria-label="Keep after tonight" onClick={() => onKeep(!match.kept)}>
           <span className="rail"><span className="knob" /></span>
         </button>
-      </div>
+      </div>}
       {match.keptByBoth && match.contact ? (
         <div className="reach">
           <Icon name="favorite" size={20} color="var(--ok)" />

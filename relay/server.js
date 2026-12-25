@@ -14,8 +14,8 @@ import { extname, isAbsolute, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { createRoom, handleLedger, HANDLES_MAX, INTENTS, MARKS, SPOTS } from './room.js';
-import { bandShow, cleanCode, newCode } from './band.js';
+import { createRoom, FEW, handleLedger, HANDLES_MAX, INTENTS, MARKS, SPOTS } from './room.js';
+import { bandShow, meetingOpen, minsToGap, cleanCode, newCode } from './band.js';
 import { addressKey } from './address.js';
 import { rolling } from './limits.js';
 import { createMeter, formatLoad, startLine } from './load.js';
@@ -26,7 +26,6 @@ import { checkCode, entryPrint, isEntry } from './staff.js';
 import { openClips, openNight } from './store.js';
 import { createPusher, isPushService, loadKeys, subscriptionOf } from './push.js';
 import { quizFault, quizOf, withoutQuiz } from './quiz.js';
-import { MEET_MS } from './band.js';
 
 export const WS_PATH = '/api/ws';
 export const PAIR_CHECK_MS = 60_000;          // a pending pairing waits this long for YES
@@ -407,6 +406,13 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   /** What a kept ref holds, for the room's views: 'photo' or 'clip'. */
   const clipKindOf = (key, ref) => (rooms.get(key)?.clips.get(ref)?.mime === 'image/jpeg' ? 'photo' : 'clip');
 
+  /** On a seated night, the next moment people there can leave their row, by tonight's own times; else null. */
+  function gapAt(key) {
+    const r = rooms.get(key);
+    const to = r ? minsToGap(r.room.times() ?? r.room.card() ?? shows.find((x) => x.id === key), clockOf(now())) : null;
+    return to === null ? null : (Math.floor(now() / 60_000) + to) * 60_000;
+  }
+
   function roomFor(key) {
     if (!rooms.has(key)) {
       if (rooms.size >= maxRooms) {
@@ -722,7 +728,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   /**
    * We found each other, said on the wrist's meeting face
    * (docs/superpowers/specs/2026-09-26-wrist-found-design.md §2): for its
-   * person's meeting with that number, under MEET_MS old and not yet found by
+   * person's meeting with that number, its number showing (meetingOpen) and not yet found by
    * both. The relay answers ok, or no and why; a refused one changes nothing
    * and tells nobody. Returns whether it landed.
    */
@@ -738,7 +744,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!room?.has(b.person)) return answer('no room');
     // The meeting its face shows: the newest with that number. Over, found by both, or blocked, it is gone.
     const meeting = room.viewFor(b.person).matches
-      .filter((x) => String(x.number) === m.number && now() - x.at < MEET_MS && !x.foundAt)
+      .filter((x) => String(x.number) === m.number && meetingOpen(x, now()))
       .sort((x, y) => y.at - x.at)[0];
     if (!meeting || !room.found(b.person, meeting.id)) return answer('gone');
     return answer(null);
@@ -807,7 +813,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!room?.has(b.person)) return answer('no room');
     // In a meeting of three or four, every pair shares the number: the one whose other band is the band felt.
     const meetings = room.viewFor(b.person).matches
-      .filter((x) => String(x.number) === m.number && now() - x.at < MEET_MS && !x.foundAt)
+      .filter((x) => String(x.number) === m.number && meetingOpen(x, now()))
       .sort((x, y) => y.at - x.at);
     if (!meetings.length) return answer('gone');
     const bandIn = (x) => { const o = room.partnerIn(b.person, x.id); return o ? { other: o, band: bandOf(b.key, o) } : null; };
@@ -1417,6 +1423,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (m.t === 'plan') planBy(ws, m);
       if (m.t === 'reply') replyBy(ws, m);
       if (m.t === 'wipe') wipeBy(ws, m);
+      if (m.t === 'places') placesBy(ws, m);
+      if (m.t === 'find') findBy(ws, m);
+      if (m.t === 'seated') seatedBy(ws, m);
       if (m.t === 'coming' || m.t === 'bench') reportBy(ws, m);
       if (m.t === 'take') takeBy(ws, m);
       if (m.t === 'note') noteBy(ws, m);
@@ -1563,6 +1572,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'found': room.found(me, m.match); break;
       case 'finish': room.finish(me, String(m.match ?? ''), String(m.say ?? '')); break;
       case 'admit': room.admit(me, String(m.join ?? ''), String(m.say ?? '')); break;
+      case 'move': room.askMove(me, String(m.match ?? ''), m.at, String(m.spot ?? '')); break;
+      case 'onWay': room.onWay(me, String(m.match ?? '')); break;
+      case 'there': room.there(me, String(m.match ?? '')); break;
+      case 'again': room.lookAgain(me, String(m.match ?? '')); break;
       case 'moveSay': room.answerMove(me, String(m.match ?? ''), String(m.ask ?? ''), m.yes === true); break;
       case 'others': room.others(me, String(m.list ?? '')); break;
       case 'showFor': room.showFor(me, m.mins); break;
@@ -1574,7 +1587,12 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'passed': room.setPassed(me, m.list); break;
       case 'watch': room.setWatch(me, m.cards); break;
       case 'staffed': room.setStaffed(me, m.on); break;
+      case 'quieter': if (typeof m.on === 'boolean') room.setQuieter(me, m.on); break;
+      case 'stepFree': if (typeof m.on === 'boolean') room.setStepFree(me, m.on); break;
       case 'ways': room.setWays(me, m.list); break;
+      case 'between': if (typeof m.on === 'boolean') room.setBetween(me, m.on); break;
+      case 'justTwo': if (typeof m.on === 'boolean') room.setJustTwo(me, m.on); break;
+      case 'look': room.setLook(me, String(m.text ?? '')); break;
       case 'note': room.note(me, String(m.match ?? ''), String(m.text ?? '')); break;
       case 'clip': {
         const to = m.to ? String(m.to) : null;

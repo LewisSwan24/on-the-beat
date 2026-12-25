@@ -4,9 +4,9 @@
 // meeting as met, and a phone buzzes only when no live wristband of its person
 // plays it instead, as for a wave (app/lib/waved.js buzzes()).
 
+import { meetingOpen } from '../../relay/band.js';
 import { matchName } from '../copy.js';
 import { hhmm } from './phase.js';
-import { MEET_MS } from '../../relay/band.js';
 
 /**
  * The match a screen shows: the relay's live copy. A live view without it means the match is over — a block
@@ -32,8 +32,18 @@ export const matchScreen = (screen, m) => {
   return screen === 'match' && (m.found || m.foundAt) ? 'mate' : screen;
 };
 
-/** S11 shows the number to look for while the meeting is on: under MEET_MS old, and not yet found by both. */
-export const meetingOn = (m, now = Date.now()) => !m.foundAt && !m.finishedAt && now - m.at < MEET_MS;
+/** S11 shows the number to look for while the meeting is on (relay/band.js meetingOpen): fifteen minutes, or around the time agreed on for later. */
+/**
+ * With no signal, the meeting this phone last knew of: still to come, or its number still up, and not found, finished or
+ * called off as far as it had heard. From the live list while there is one, else from tonight's record. Null for none.
+ */
+export function lastKnownMeeting(live, stored, now = Date.now()) {
+  const list = (live ?? Object.values(stored ?? {})).filter((m) => m.number && !m.foundAt && !m.finishedAt && !m.left
+    && ((m.meetAt ?? 0) > now || meetingOpen(m, now)));
+  return list.sort((a, b) => (a.meetAt ?? a.at) - (b.meetAt ?? b.at))[0] ?? null;
+}
+
+export const meetingOn = (m, now = Date.now()) => meetingOpen(m, now);
 
 /** The matches in a view found by both that the phone has not seen found before. */
 export const newlyFound = (view, seen) => (view?.matches || []).filter((m) => m.foundAt && !seen.has(m.id));
