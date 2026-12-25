@@ -1,6 +1,7 @@
 // ON THE BEAT — the staff page's words for a report, and their order
 // (docs/superpowers/specs/2026-09-28-staff-reports-design.md §4). Pure, so they are tested without a browser.
 
+import { REPORT_KINDS } from '../../relay/report-kinds.js';
 /** What the page says for each way the relay can refuse a sign-in. */
 export const REFUSED = {
   'no staff page': 'This venue has no staff page yet.',
@@ -13,7 +14,9 @@ export const REFUSED = {
 };
 
 /** Open reports first, then handled ones; each newest first, as the relay sends them. */
-export const ordered = (reports) => [...reports].sort((a, b) => (a.handledAt ? 1 : 0) - (b.handledAt ? 1 : 0));
+export const ordered = (reports) => [...reports].sort((a, b) => rank(a) - rank(b));
+/** What it is about, where its sender said. */
+export const kindLine = (r) => REPORT_KINDS[r.kind]?.label ?? '';
 
 export const openCount = (reports) => reports.filter((r) => !r.handledAt).length;
 
@@ -40,7 +43,15 @@ export function whereLine(r) {
 }
 
 /** The ids in this list the last one did not have. The first list, after a sign-in, has none new. */
-export const freshIds = (seen, reports) => (seen ? reports.filter((r) => !seen.has(r.id)).map((r) => r.id) : []);
+export const freshIds = (seen, reports) => (seen ? reports.filter((r) => !seen.has(callOf(r))).map((r) => r.id) : []);
+
+/** What a report has called for so far: itself, and each time an ask for help was said again because nobody answered,
+ * or its words were changed, or whoever asked said they are ok while somebody is on the way to them. */
+export const callOf = (r) => (r.again ? r.id + '+' + r.again : r.id) + (r.more?.length ? '*' + r.more.length : '')
+  + (r.words ? '~' + r.words : '') + (r.okAt && r.comingAt ? '!' : '');
+
+/** Asks for help whose person said they are ok now, lately, while somebody was on the way to them. */
+export const calledOff = (reports, now = Date.now()) => reports.filter((r) => r.help && r.okAt && r.comingAt && now - r.okAt < 10 * 60_000);
 
 /** The tab's title: how many are open, and where. */
 export const titleFor = (label, open) => (open ? '(' + open + ') ' : '') + 'Staff · ' + label;

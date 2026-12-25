@@ -10,6 +10,9 @@ self.addEventListener('install', () => { self.skipWaiting(); });
 function noticeOf(data) {
   const venue = data && typeof data.venue === 'string' ? data.venue.slice(0, 80) : '';
   const open = data && Number.isInteger(data.open) && data.open > 0 ? data.open : 0;
+  if (data && Number.isInteger(data.help) && data.help > 0) {
+    return { title: venue ? 'Someone needs help · ' + venue : 'Someone needs help', body: 'Tap to see where they are' };
+  }
   return {
     title: venue ? 'New report · ' + venue : 'New report',
     body: open === 1 ? '1 open — tap to see it' : open > 1 ? open + ' open — tap to see them' : 'Tap to see the list',

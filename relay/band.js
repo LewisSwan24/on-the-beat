@@ -40,6 +40,8 @@ const short = (s, n) => {
  * @param {boolean} p.waiting     after a relay restart, until its owner's phone claims it
  * @param {number} p.testUntil    TEST THE LIGHT runs until this time
  * @param {boolean|null} p.sound  the person's sound switch, once their phone has said it; null before
+ * @param {boolean} p.dimmer      the person asked for a dimmer band, whatever its battery
+ * @param {boolean} p.team        the venue has a team that may be asked to come: HELP joins the chooser
  * @param {boolean|null} p.beat   the person's beat switch, the same way
  * @param {Array} p.waves         room.wavesAt(): who waved at the person and waits, newest first, as { handle, n }
  * @param {number} p.now
@@ -140,6 +142,51 @@ const SMALL = {
   hi: () => 'blue means hello',
   song: (view) => short(view.me.pick, 16),
 };
+
+/**
+ * What a woken band says under its card, and when the venue last spoke to its person: help on the way or a notice for
+ * half a minute, else the meeting set for later, else the next thing in the show. `times` are the show's, those it was
+ * given; `clockOf` gives a moment as the venue's own "20:45".
+ */
+export function bandNext({ view, times, clockOf, now, back = null, battery = null }) {
+  // An ask kept off the screen (`low`) is kept off the wrist as well.
+  const mine = (view.reported ?? []).filter((r) => !r.low && !r.handledAt);
+  const asked = mine.filter((r) => r.help);
+  const coming = asked.filter((r) => r.comingAt).at(-1)?.comingAt ?? 0;
+  // The team's words about anything this person told them, not only an ask for help.
+  const reply = mine.reduce((at, r) => Math.max(at, r.reply?.at ?? 0), 0);
+  // Nobody is coming after all, or the ask was closed: never left standing as HELP IS COMING.
+  const undone = (view.reported ?? []).reduce((at, r) => Math.max(at, r.help && !r.low ? Math.max(r.offAt ?? 0, r.handledAt && !r.okAt ? r.handledAt : 0) : 0), 0);
+  const notice = view.notice?.at ?? 0;
+  // About a meeting: not in NOT NOW, which a sleeping phone keeps to as well (calls.js ALWAYS).
+  const meets = view.me.invisible ? [] : view.matches;
+  const off = meets.filter((m) => m.cant && m.left === 'them').reduce((at, m) => Math.max(at, m.finishedAt), 0);
+  const word = view.me.duo?.word;
+  // `ok?` has a face of its own, except in NOT NOW, which shows none.
+  const friend = word && (DUO_LINES[word.word] || (word.word === 'ok?' && view.me.invisible)) ? word.at : 0;
+  const good = friendGood(view.me.duo) ? word.at : 0;       // the answer to a YOU OK? of theirs
+  const silent = friendQuiet(view.me.duo, now);             // or none, for too long
+  const go = view.me.goNow ? view.me.goBy : 0;
+  // Still looking for each other: they are at the spot, or wrote where they are.
+  const here = meets.reduce((at, m) => Math.max(at, !m.finishedAt && !m.foundAt && m.there ? m.there : 0), 0);
+  const wrote = Object.values(view.me.invisible ? {} : view.talk ?? {}).reduce((at, t) => Math.max(at, ...t.notes.filter((n) => !n.mine).map((n) => n.at)), 0);
+  // And what needs an answer, or has changed, about where they meet: the phone has it.
+  const moved = meets.reduce((at, m) => Math.max(at, movedOn(m) ? m.movedAt : 0), 0);
+  const ask = meets.reduce((at, m) => Math.max(at, !m.finishedAt && m.move && !m.move.mine && !m.move.answered ? m.move.at ?? 0 : 0), 0);
+  const join = (view.me.invisible ? [] : view.joinAsks ?? []).reduce((at, j) => Math.max(at, j.at), 0);
+  const news = Math.max(coming, undone, reply, go, notice, off, friend, good, silent, here, wrote, moved, ask, join, back?.at ?? 0, view.paused?.at ?? 0);
+  if (news && now - news < NEWS_SHOW_MS) return { news, next: news === coming ? 'HELP IS COMING' : news === view.paused?.at ? 'PAUSED' : news === reply || news === undone ? 'TEAM: SEE PHONE' : news === go ? 'TIME TO GO' : news === good ? 'FRIEND: ALL GOOD' : news === silent ? 'FRIEND: NO ANSWER' : news === here ? "THEY'RE HERE" : news === wrote ? 'THEY WROTE' : news === moved ? 'MOVED: SEE PHONE' : news === ask ? 'NEW PLAN? PHONE' : news === join ? 'JOIN? SEE PHONE' : news === back?.at ? 'HAND ME BACK' : news === friend ? (DUO_LINES[word.word] ?? 'FRIEND: YOU OK?') : news === off ? "THEY CAN'T COME" : view.notice?.loud ? 'VENUE: SEE PHONE' : 'NOTICE: SEE PHONE' };
+  if (asked.length) return { news: 0, next: coming ? 'HELP IS COMING' : 'TEAM TOLD' };   // until the team is done
+  if (view.paused) return { news: 0, next: 'PAUSED' };
+  if (go) return { news: 0, next: 'TIME TO GO' };   // for as long as the relay says it
+  const later = view.matches.filter((m) => m.meetAt && m.meetAt > now && !m.foundAt && !m.finishedAt).sort((a, b) => a.meetAt - b.meetAt)[0];
+  if (later) return { news: 0, next: 'MEET ' + clockOf(later.meetAt) };
+  if (back) return { news: 0, next: 'HAND ME BACK' };   // staff asked for the wristbands: said until it is off the wrist
+  if (battery !== null && battery <= LOW_AT) return { news: 0, next: 'LOW BATTERY' };   // before the show's times: swapped, it says those again
+  const at = mins(clockOf(now));
+  const to = NEXT_NAMES.find(([k]) => /^\d{1,2}:\d{2}$/.test(times?.[k] ?? '') && mins(times[k]) > at);
+  return { news: 0, next: to ? to[1] + ' ' + times[to[0]] : '' };
+}
 
 /** A fresh code, not one that is already waiting to be typed. */
 export function newCode(taken, rand = Math.random) {

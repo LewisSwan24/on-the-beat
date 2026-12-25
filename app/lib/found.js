@@ -4,9 +4,9 @@
 // meeting as met, and a phone buzzes only when no live wristband of its person
 // plays it instead, as for a wave (app/lib/waved.js buzzes()).
 
-import { MEET_MS } from '../../relay/band.js';
 import { matchName } from '../copy.js';
 import { hhmm } from './phase.js';
+import { MEET_MS } from '../../relay/band.js';
 
 /**
  * The match a screen shows: the relay's live copy. A live view without it means the match is over — a block

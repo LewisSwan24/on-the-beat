@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { hueVars } from './copy.js';
+import { isReadyReply } from '../relay/report-kinds.js';
+import { useEffect, useRef, useState } from 'react';
+import { HELP, LOW, NARROW, hueVars } from './copy.js';
 
 export const Icon = ({ name, size = 20, color, style }) => (
   <span aria-hidden="true" className="ms" style={{ fontSize: size, color, ...style }}>{name}</span>
@@ -27,6 +28,86 @@ export const Cta = ({ hue, plain, children, className = '', style, ...rest }) =>
 export const Ghost = ({ children, ...rest }) => (
   <button type="button" className="ghost" {...rest}>{children}</button>
 );
+
+/**
+ * A long list, narrowed by one tap: an area of the room, or one of `more` ({ id, label, is(row) }). The chips are there from
+ * NARROW_FROM rows and only while there is something to choose between; one whose rows have all gone lets go by itself.
+ * Returns [the rows to show, the chips or null].
+ */
+const NARROW_FROM = 6;
+export function useNarrow(rows, more = []) {
+  const [by, setBy] = useState(null);
+  const areas = [...new Set(rows.map((r) => r.band).filter(Boolean))].sort();
+  const all = [
+    ...more.filter((x) => rows.some(x.is)),
+    ...(areas.length > 1 ? areas.map((band) => ({ id: 'at:' + band, label: band, is: (r) => r.band === band })) : []),
+  ];
+  const on = rows.length >= NARROW_FROM ? all.find((x) => x.id === by) : undefined;
+  const chips = rows.length >= NARROW_FROM && all.length ? (
+    <div className="kinds narrow" role="group" aria-label={NARROW.title}>
+      <button type="button" className="chip" aria-pressed={!on} onClick={() => setBy(null)}>{NARROW.all}</button>
+      {all.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={on === x} onClick={() => setBy(x.id)}>{x.label}</button>)}
+    </div>
+  ) : null;
+  return [on ? rows.filter(on.is) : rows, chips];
+}
+
+/** The same, asked for without it showing: a question to the venue, for all this screen says. */
+function LowLine({ help, onHelp, onOver }) {
+  const [open, setOpen] = useState(false);
+  const no = help.unsent && help.unsent !== 'asking';
+  const slow = !!help.offAt || !help.reply && Date.now() - (help.since ?? help.at) > 3 * 60_000;
+  const [head, sub] = help.unsent ? [no ? LOW.unsent : LOW.asking, no ? LOW.unsentSub : ''] : help.comingAt ? [LOW.seen, LOW.seenSub] : [LOW.sent, slow ? LOW.slowSub : LOW.sentSub];
+  return (
+    <div className="notice" role="status" style={{ borderColor: 'var(--line)', alignItems: 'flex-start', padding: '13px 14px' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="body">{head}</div>
+        {sub ? <div className="small">{sub}</div> : null}
+        {open && help.reply ? <div className="body notice-text" style={{ marginTop: 6 }} translate={isReadyReply(help.reply.text) ? undefined : 'no'}>{help.reply.text}</div> : null}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+          {help.reply ? <button type="button" className="away-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? LOW.hide : LOW.answer}</button> : null}
+          {help.unsent ? null : <button type="button" className="away-btn" onClick={onHelp}>{LOW.change}</button>}
+          <button type="button" className="away-btn" onClick={onOver}>{LOW.over}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** GET HELP while it is open: asked, or somebody on the way, with the words to change and a way to say it is over. */
+export function HelpLine({ help, onHelp, onOver }) {
+  if (help.low) return <LowLine help={help} onHelp={onHelp} onOver={onOver} />;
+  const on = !!help.comingAt;
+  if (help.unsent) {
+    const no = help.unsent !== 'asking';
+    return (
+      <div className="notice help" role="alert">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="body" style={{ color: '#fff', fontWeight: 600 }}>{no ? HELP.unsent : HELP.asking}</div>
+          {no ? <div className="small">{help.unsent === 'refused' ? HELP.refusedSub : HELP.unsentSub}</div> : null}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+            <button type="button" className="away-btn" onClick={onOver}>{HELP.ok}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // Three minutes with no answer: do not let anyone go on waiting for a screen.
+  const slow = !on && !help.reply && Date.now() - (help.since ?? help.at) > 3 * 60_000;
+  return (
+    <div className="notice help" role="status">
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="body" style={{ color: '#fff', fontWeight: 600 }}>{on ? HELP.coming : HELP.waiting}</div>
+        <div className="small">{on ? HELP.comingSub : help.offAt ? HELP.news.off : slow ? HELP.slowSub : HELP.waitingSub}</div>
+        {help.reply ? <div className="body notice-text" style={{ marginTop: 6 }}><span>{HELP.reply}</span> <strong translate={isReadyReply(help.reply.text) ? undefined : 'no'}>{help.reply.text}</strong></div> : null}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+          <button type="button" className="away-btn" onClick={onHelp}>{HELP.change}</button>
+          <button type="button" className="away-btn" onClick={onOver}>{HELP.ok}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export const Pill = ({ track, artist, hue = 'song' }) => (
   <span className="pill">

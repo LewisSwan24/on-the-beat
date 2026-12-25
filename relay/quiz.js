@@ -4,11 +4,6 @@
 
 import { createHash } from 'node:crypto';
 
-export const QUIZ_MAX = 20;   // questions a show may carry
-export const QUIZ_DEAL = 5;   // of them, the ones each person is asked
-const Q_MAX = 140;
-const OPTION_MAX = 60;
-const FACT_MAX = 140;
 
 const text = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 

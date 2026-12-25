@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
-import { someone } from '../copy.js';
+import { NARROW } from '../copy.js';
 import { holdScreen } from '../lib/device.js';
+import { sameTrack } from '../lib/opener.js';
 import { WAVED_LINE } from '../lib/waved.js';
-import { Back, Icon, More, Pill } from '../ui.jsx';
+import { Back, Icon, More, Pill, useNarrow } from '../ui.jsx';
 import { BandFace } from './Band.jsx';
+import { someone } from '../copy.js';
 
 /** S4 — the phone is the light. Blue means hello. */
 export function Beacon({ count, dim, onStop }) {
@@ -69,7 +71,11 @@ export function WristBeacon({ count, onStop }) {
 }
 
 /** S5 — who is showing blue, as a band. Nobody is named until you both say yes. */
-export function Near({ near, offline, onBack, onWave, onMore }) {
+export function Near({ watch, more, near, pick, offline, quietly, onQuietly, onBack, onWave, onTakeBack, onMore, onInvite }) {
+  const [rows, chips] = useNarrow(near, [
+    { id: 'you', label: NARROW.waved, is: (p) => p.wavedAtYou && !p.waved },
+    { id: 'song', label: NARROW.song, is: (p) => sameTrack(p.pick, pick) },
+  ]);
   return (
     <div className="scr">
       <Back onClick={onBack} />
@@ -84,6 +90,7 @@ export function Near({ near, offline, onBack, onWave, onMore }) {
         </div>
       ) : null}
       <span className="small" style={{ marginBottom: 14 }}>nobody is named until you both say yes.</span>
+      {chips}
       <div className="scroll">
         {near.length === 0 ? (
           <div className="empty">

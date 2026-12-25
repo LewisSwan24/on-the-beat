@@ -437,3 +437,16 @@ test('a newcomer who turns the card off, or to another, ends their ask: nobody i
     assert.deepEqual(open(t.room, 'cai'), [], 'Cai meets nobody');
   }
 });
+test('a block said twice is done once: the one blocked keeps reading "can\'t make it", and an undo still undoes it', () => {
+  const { room, handleOf, both } = night();
+  const m = both('ana', 'ben');
+  const anas = handleOf('ana', 'ben');
+  assert.equal(room.block('ana', m.id), true);
+  const told = JSON.stringify(room.viewFor('ben').matches);
+  assert.ok(room.viewFor('ben').matches[0].cant, 'Ben reads that she cannot make it');
+  assert.equal(room.block('ana', m.id), true, 'said again when her app opens');
+  assert.equal(room.block('ana', anas), true, 'or by the other name her phone has for him');
+  assert.equal(JSON.stringify(room.viewFor('ben').matches), told, 'nothing changed for him, so nothing tells him it was a block');
+  assert.equal(room.unblock('ana', anas), true);
+  assert.equal(room.viewFor('ana').near.length, 1, 'one undo is enough');
+});

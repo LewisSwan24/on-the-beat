@@ -48,4 +48,28 @@ self.addEventListener('fetch', (e) => {
     }
     return res;
   }).catch(async () => (await caches.match(e.request.mode === 'navigate' ? '/' : e.request)) || Response.error()));
+const CALLS = {
+  en: {
+    loud: 'IMPORTANT from the venue. Open it now.', coming: 'Someone from the venue is on the way to you.', friend: 'The friend you came with is asking for you.', reply: 'The venue team wrote to you.', match: 'You both said yes. Open it to see where to meet.', go: 'It is the time you set to leave.', due: 'It is time to meet.', cant: 'They can’t make it after all.',
+    notcoming: 'The venue team is not on the way after all. Open it now.', helped: 'The venue team closed your ask. Ask again if you still need it.',
+    silent: 'Your friend has not answered yet. Open it.', friendok: 'Your friend says all is good.',
+    moved: 'Where or when you meet has changed.', there: 'They are at the spot, waiting for you.', line: 'They wrote where they are.',
+    join: 'Someone asks to join you.', move: 'They ask to move your meeting.', finish: 'They ask to finish.', notice: 'A word from the venue.', someone: 'Someone is here now. You asked to be told.', wave: 'Someone waved at you.',
+  },
+  zh: {
+    loud: '场馆重要通知，请马上打开。', coming: '场馆的工作人员正在过来。', friend: '和你一起来的朋友在找你。', reply: '场馆的工作人员给你发了消息。', match: '你们都同意了。打开看看在哪里见面。', go: '到你设定的离开时间了。', due: '到约好的时间了。', cant: '对方来不了了。',
+    notcoming: '场馆的工作人员暂时不过来了，请马上打开。', helped: '场馆的工作人员已结束你的求助。还需要的话，请再发一次。',
+    silent: '你的朋友还没有回答，请打开看看。', friendok: '你的朋友说一切都好。',
+    moved: '你们见面的时间或地点变了。', there: '对方已经到了，正在等你。', line: '对方写了自己在哪里。',
+    join: '有人想加入你们。', move: '对方想改时间或地点。', finish: '对方想结束这次见面。', notice: '场馆有一条通知。', someone: '现在有人了。你要我们告诉你的。', wave: '有人向你挥手。',
+  },
+  hant: {
+    loud: '場館重要通知，請馬上打開。', coming: '場館的工作人員正在過來。', friend: '和你一起來的朋友在找你。', reply: '場館的工作人員給你發了訊息。', match: '你們都同意了。打開看看在哪裡見面。', go: '到你設定的離開時間了。', due: '到約好的時間了。', cant: '對方來不了了。',
+    notcoming: '場館的工作人員暫時不過來了，請馬上打開。', helped: '場館的工作人員已結束你的求助。還需要的話，請再發一次。',
+    silent: '你的朋友還沒有回答，請打開看看。', friendok: '你的朋友說一切都好。',
+    moved: '你們見面的時間或地點變了。', there: '對方已經到了，正在等你。', line: '對方寫了自己在哪裡。',
+    join: '有人想加入你們。', move: '對方想改時間或地點。', finish: '對方想結束這次見面。', notice: '場館有一則通知。', someone: '現在有人了。你要我們告訴你的。', wave: '有人向你揮手。',
+  },
+};
+
 });

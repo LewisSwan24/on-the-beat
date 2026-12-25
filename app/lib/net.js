@@ -11,21 +11,26 @@
 //
 // A socket can die without closing: it reads open, takes every send and
 // fires nothing. So the phone asks every two seconds, and six seconds of
-// hearing nothing at all is taken as death.
-//
-// What was tapped in those six seconds may never have arrived. So every action
-// carries a name of its own (`once`) and is kept until an answer to a ping sent
-// after it: one that got none is sent again on the next socket, and the relay
-// does each name once.
+// hearing nothing at all is taken as death. What was sent in those seconds may
+// be lost, a block or a report among it: an action is kept until the relay has
+// answered a ping that went after it, and sent again on the next socket if it
+// never did. Each carries a name of its own (`once`), so that one which had
+// arrived after all is not done twice.
 
 const PING_EVERY = 2000;
 const DEAF_MS = 6000;
 const QUEUE_MAX = 40;
-// The relay closes a socket that sends more than 40 frames at once (relay/server.js FRAMES_AT_ONCE): a phone back after a
-// long gap sends this many, its join and its standing facts among them, and the rest one at a time.
+// The relay takes 40 frames at once from a socket and 20 a second after that (relay/server.js FRAMES_AT_ONCE), and hangs up on
+// one that sends more. A phone back after a long gap says who it is, then this much of what waited, and the rest in turn.
 const BURST = 34;
 const DRIP_MS = 100;
-const MUST = ['block', 'report', 'unclip'];   // what is never dropped to make room for something else
+/** Words that are true only as they are said: I am here, I am on my way, come and find me. Not sent once they are this old. */
+const MOMENT_MS = 3 * 60_000;
+const ofTheMoment = (m) => ['onWay', 'there', 'note'].includes(m.t) || (m.t === 'duo' && m.do === 'word');
+/** What is never dropped for want of room in the queue. */
+const MUST = ['block', 'unblock', 'report', 'reportMore', 'helpOver', 'unclip'];
+/** The standing facts whose first saying is not the same as saying them again (`again`, below): they wait their turn as well. */
+const FIRST_COUNTS = ['arm', 'invisible', 'pair', 'practice'];
 
 /**
  * The order facts are re-said in. The wristband's switches first: they touch nothing in the room, and a
@@ -44,8 +49,11 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
   let closed = false;
   let retry = null;
   let backoff = 500;
-  let queue = [];    // actions waiting for a way through, oldest first
-  let sent = [];     // [{ m, after }]: actions sent on this socket that may not have arrived; `after` is how many pings went before
+  let needs = false; // this person asks for the venue's team: a full room keeps a little space for that
+  let full = false;  // the relay has no space for this person: the socket is open, and they are in no room
+  let held = null;   // the view as last put together, on this socket
+  let queue = [];    // [{ m, kind? }]: actions waiting for a way through, oldest first
+  let sent = [];     // [{ m, kind?, after }]: actions sent on this socket that may not have arrived; `after` is how many pings went before
   let pings = 0, pongs = 0;   // on this socket
   let letIn = false; // the relay has shown this socket its room: until then an answer to a ping says nothing of being heard
   let drip = null;
@@ -55,28 +63,37 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
   const said = Object.fromEntries(SAID_ORDER.map((k) => [k, null]));
 
   const status = (s) => onStatus?.(s);
-  const raw = ({ wroteAt, ...m }) => {
-    if (wroteAt && Date.now() - wroteAt > NOTE_OLD_MS) { onMessage?.({ t: 'error', why: 'note too old' }); return; }
-    ws?.send(JSON.stringify(m));
-  };
+  const raw = (m) => ws?.send(JSON.stringify(m));
   const isOpen = () => ws && ws.readyState === 1;
 
-  function put(m) {
-    raw(m);
-    if (!m.data) sent = [...sent, { m, after: pings }].slice(-QUEUE_MAX);   // a clip is too big to say twice
+  let hello = () => {};
+
+  function put(x) {
+    raw(x.m);
+    if (!x.m.data) sent = [...sent, { ...x, after: pings }].slice(-QUEUE_MAX);   // a clip is too big to say twice
+  }
+  /** What may not have arrived goes back to the front of what waits. */
+  function unsure() {
+    queue = [...sent.map(({ m, kind, at }) => ({ m, kind, at })), ...queue];
+    sent = [];
+    clearTimeout(drip);
+    drip = null;
   }
   /** Sends what waits: `n` at once, and the rest one at a time. */
   function flush(n) {
     clearTimeout(drip);
     drip = null;
-    if (!isOpen()) return;
-    for (const m of queue.splice(0, n)) put(m);
+    if (!isOpen() || full) return;
+    const old = queue.filter((x) => ofTheMoment(x.m) && Date.now() - x.at > MOMENT_MS);
+    if (old.length) { queue = queue.filter((x) => !old.includes(x)); onMessage?.({ t: 'unsaid', list: old.map((x) => x.m) }); }
+    for (const x of queue.splice(0, n)) put(x);
     if (queue.length) drip = setTimeout(() => flush(1), DRIP_MS);
   }
-  function wait(m) {
-    queue.push(m);
+  function wait(x) {
+    if (x.kind) queue = queue.filter((y) => y.kind !== x.kind);   // the last word on a standing fact is the only one
+    queue.push(x);
     if (queue.length <= QUEUE_MAX) return;
-    const at = queue.findIndex((x) => !MUST.includes(x.t));
+    const at = queue.findIndex((y) => !MUST.includes(y.m.t));
     queue.splice(at < 0 ? 0 : at, 1);
   }
 
@@ -94,7 +111,8 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       heard = Date.now();
       backoff = 500;
       // NOT NOW rides on the join: it counts only if the join makes the person anew.
-      raw({ t: 'join', venue, me, ...(said.invisible?.on ? { quiet: true } : {}) });
+      held = null;
+      raw({ t: 'join', venue, me, parts: true, ...(needs ? { help: true } : {}), ...(said.invisible?.on ? { quiet: true } : {}) });
       const facts = SAID_ORDER.filter((k) => said[k]);
       for (const k of facts) raw({ ...said[k], again: true });
       flush(BURST - facts.length);
@@ -117,11 +135,7 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
     if (closed) return;
     const old = ws;
     ws = null;
-    // What may not have arrived goes back to the front of what waits.
-    queue = [...sent.map((x) => x.m), ...queue];
-    sent = [];
-    clearTimeout(drip);
-    drip = null;
+    unsure();
     if (old) {
       old.onopen = old.onmessage = old.onclose = old.onerror = null;
       try { old.close(); } catch { /* already gone */ }
@@ -148,17 +162,25 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
     live: () => !!isOpen(),
     /** An action. Sent now, or kept and sent when the signal comes back. */
     send(m) {
-      const named = { ...m, once: page + (count += 1).toString(36) };
-      if (isOpen() && !queue.length) put(named); else wait(named);
+      const x = { m: { ...m, once: page + (count += 1).toString(36) }, at: Date.now() };
+      if (isOpen() && !full && !queue.length) put(x); else wait(x);
     },
     /** A standing fact about this phone, sent now and re-said after every reconnect. */
     say(kind, m) {
       said[kind] = m;
-      this.send(m);
+      queue = queue.filter((x) => x.kind !== kind);   // an older word on it, still waiting, would go after this one
+      if (isOpen() && !full && !queue.length) raw(m);
+      else if (isOpen() || FIRST_COUNTS.includes(kind)) wait({ m, kind });   // the rest are re-said by the next hello
     },
     /** A standing fact this phone already holds: not sent now, only re-said after a reconnect. */
     keep(kind, m) {
       said[kind] = m;
+    },
+    /** They need the venue's team, or no longer do. Waiting at a full room's door, they knock again at once. */
+    needIn(on) {
+      if (needs === on) return;
+      needs = on;
+      if (on && full && isOpen()) { clearTimeout(retry); hello(); }
     },
     /** Stop saying it on reconnect. */
     forget(kind) {

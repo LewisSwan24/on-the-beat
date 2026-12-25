@@ -72,7 +72,7 @@ export const JOIN = {
   waiting: 'they are already meeting someone. the others there are asked about you: if everyone says yes, you meet them all.',
   refused: 'not this time: that meeting stays as it is.',
   leaveSub: 'you leave this meeting; the others go on.',
-  left: (name) => name + ' headed off. the rest of you go on.',
+  left: (name, alone) => name + (alone ? ' headed off. enjoy the show.' : ' headed off. the rest of you go on.'),
 };
 
 export const PROMISES = [
@@ -81,6 +81,26 @@ export const PROMISES = [
   { dot: '#DA8CF2', icon: 'visibility_off', main: 'One tap makes you invisible.', sub: 'and it stays off until you turn it back on.' },
   { dot: '#4ADE80', icon: 'do_not_disturb_on', main: 'If someone declines, you never see each other again tonight.', sub: 'no notification either way. deniable, both sides.' },
 ];
+
+/** WHAT OTHERS SEE: a person's own row, as strangers have it now. */
+export const SEEN = {
+  title: 'What others see of you',
+  sub: 'right now, on a stranger’s phone. it changes as you do.',
+  nobody: 'Nobody sees you.',
+  off: 'you are on NOT NOW. you are on no list, and your wristband is dark.',
+  noCard: 'you have no card on and no song picked, so you are on no list.',
+  clip: 'your five seconds, as you recorded them.',
+  photo: 'your posed photo.',
+  met: 'People you matched with',
+  metName: 'the name you typed, once you both said yes.',
+  look: 'how to spot you, until you have found each other:',
+  ways: 'what helps you, until you finish:',
+  tongues: 'the languages you speak or sign, until you finish:',
+  contact: 'your contact only if you both keep it.',
+  never: 'Never, to anyone',
+  neverList: 'where exactly you are, who you turned down, or that you reported something.',
+  hide: 'HIDE ME NOW',
+};
 
 /** "How this works", after the promises: the cards, and what makes a match. */
 export const HOW = {
@@ -109,6 +129,30 @@ export const POSTER = {
 
 /** "Someone near the bar" */
 export const someone = (band) => 'Someone ' + (band || 'in this room');
+
+/** Five seconds or a pose sent with no signal. */
+/** Taking back every dance or pose of yours, from the floor and from whoever it went straight to. */
+export const UNCLIP = {
+  open: 'TAKE MINE BACK',
+  title: 'Take your dances and poses back?',
+  sub: 'they go from the floor, and from anyone you sent one straight to. whoever already saw it has seen it. people you matched with stay.',
+  yes: 'TAKE THEM BACK',
+  done: 'gone. nobody can open them now.',
+  later: 'no signal. they go as soon as it is back, if you keep the app open.',
+};
+
+export const CLIP_LATER = 'not sent yet: no signal. it goes when the signal is back, if you keep the app open.';
+
+/** The page failed to draw (app/Guard.jsx): what stands there instead of nothing. */
+export const CRASH = {
+  title: 'Something broke on this page.',
+  sub: 'your night is kept. open it again, and you are back where you were.',
+  again: 'OPEN IT AGAIN',
+  help: 'I need help: have someone come to me',
+  asking: 'asking the venue team…',
+  asked: 'the venue team has it. stay where people can see you.',
+  unsent: 'it did not get through. ask at the bar, the door or anyone in a staff shirt.',
+};
 
 /** What a match is called on this phone: their name once you both said yes. */
 export const matchName = (m) => m?.name || (m?.intent === 'dance' ? 'Someone from the floor' : someone(m?.band));
@@ -176,22 +220,172 @@ export const LEAVE = {
   row: 'I’ve left',
 };
 
-export const UNCLIP = {
-  open: 'TAKE MINE BACK',
-  title: 'Take your dances and poses back?',
-  sub: 'they go from the floor, and from anyone you sent one straight to. whoever already saw it has seen it. people you matched with stay.',
-  yes: 'TAKE THEM BACK',
-  done: 'gone. nobody can open them now.',
-  later: 'no signal. they go as soon as it is back, if you keep the app open.',
+/** What the venue's staff wrote for whoever looks (relay/venue-info.js). */
+/** TELL ME WHEN: on an empty list, to hear of the first person on it. Said once. */
+export const WATCH = {
+  ask: 'TELL ME WHEN SOMEONE IS',
+  on: 'WE’LL TELL YOU. TAP TO STOP',
+  said: (card) => 'someone is on ' + card + ' now.',
 };
 
 export const REPORT = {
   goes: 'goes to the venue team, with the time and the room.',
   sent: 'reported. the venue team has it.',
-  later: 'not sent yet: no signal. it goes to the team when the signal is back, if you keep the app open.',
-  blockLater: 'no signal. the block holds as soon as it is back, if you keep the app open.',
+  quote: 'Show the team what they wrote to me',
+  blockLater: 'blocked on this phone. the room hears of it when the signal is back, if you keep the app open.',
+  later: 'not sent yet. it goes to the team when the signal is back, if you keep the app open.',
   noTeam: 'No venue team on the app here',
   noTeamSub: 'nobody at this venue reads reports tonight. for anything urgent, find staff or security in person. blocking still works.',
+};
+
+/** MY REPORTS: what this person told the venue's team tonight, and what became of it. */
+/** Who you blocked tonight, kept on this phone alone, to undo a tap that was a mistake. */
+export const BLOCKED = {
+  how: 'instant and silent, for the whole night. a slip can be undone in the menu.',
+  met: 'Someone you met',
+  title: 'People you blocked',
+  sub: 'only on this phone. they are never told, either way.',
+  undo: 'UNDO',
+  undoLabel: (who) => 'Let ' + who + ' see you again',
+  undone: 'undone. you can see each other again.',
+};
+
+/** Not for me: a person off one's own lists for the night, short of a block. */
+export const PASSED = {
+  row: 'Not for me',
+  sub: 'they go from your lists tonight. they aren’t told, and can still see you.',
+  done: 'gone from your lists tonight.',
+  undone: 'back on your lists.',
+  title: 'Not for me',
+  how: 'people you took off your own lists. they are never told.',
+  undoLabel: (who) => 'Put ' + who + ' back on my lists',
+};
+
+export const REPORTS = {
+  title: 'What you told the team',
+  sub: 'only you and the venue team see this. they never get your name.',
+  none: 'nothing yet tonight.',
+  help: 'You asked for help',
+  person: 'About somebody here',
+  other: 'Something here',
+  sent: 'sent. the team has it.',
+  taken: 'somebody on the team has this one.',
+  coming: 'the team is on the way.',
+  handled: 'the team has dealt with it.',
+  ok: 'you said you are ok.',
+  reply: 'The team says:',
+  add: 'add something',
+  send: 'ADD',
+  asked: 'You asked',
+  answered: 'the team has closed this one.',
+  quoted: 'with what they wrote to you.',
+  added: 'added. the team sees it with your report.',
+};
+
+/** GET HELP: the venue's team comes to the person who asked. Only where a venue has a team (view.team). */
+export const HELP = {
+  row: 'Get help from the venue team',
+  rowSub: 'someone from the team comes to you. nobody else here sees it.',
+  title: 'Should someone come to you?',
+  sub: 'the team sees your words and the area you are in, never your name. in an emergency, call the emergency number first.',
+  placeholder: 'where you are and what is wrong (optional)',
+  send: 'ASK THEM TO COME',
+  change: 'CHANGE THE WORDS',
+  sent: 'the venue team has been asked. stay where people can see you.',
+  asking: 'Asking the venue team…',
+  unsent: 'Not sent: the team does not know yet',
+  unsentSub: 'this phone cannot reach them. go to the bar, the door or anyone in a staff shirt now. it is sent as soon as it can be, while the app is open.',
+  refusedSub: 'too many asks from here just now. go to the bar, the door or anyone in a staff shirt.',
+  old: 'you asked for help a while ago and it was never sent. do you still need someone?',
+  notAsked: 'okay. the team was not asked.',
+  waiting: 'You asked for help',
+  waitingSub: 'the venue team has it. add where you are if you can.',
+  slowSub: 'nobody has answered yet. they have been called again. if you can, go to the bar, the door or anyone in a staff shirt now.',
+  coming: 'Someone is on the way',
+  comingSub: 'the venue team is coming to you.',
+  ok: "I'M OK NOW",
+  okSaid: 'good. the team knows you are ok.',
+  reply: 'The team says:',
+  news: { reply: 'The venue team wrote to you.', coming: 'The venue team is on the way to you.', off: 'Nobody from the venue team is on the way now. Go to the bar, the door or anyone in a staff shirt if you can.', open: 'The venue team opened your ask again.', helped: 'The venue team marked your ask as dealt with. Ask again any time.', handled: 'The venue team has an answer for you.' },   // comes up by itself, perhaps beside the person it was about: it never says report
+  out: 'I want out of this',
+  outSub: 'blocks them, ends the meeting and hides you, all at once. they are not told.',
+  outDone: 'done. they can’t see you, and nobody else can either until you turn back on.',
+  outHelp: 'GET HELP',
+};
+
+/** GET HELP asked for without it showing: what this phone says instead, for whoever is looking over their shoulder. */
+export const LOW = {
+  title: 'Keep it off my screen',
+  sub: 'for when someone near you should not know. this phone then says only “question sent”, and “question seen” once somebody is coming. it does not buzz or speak. the team is told to come over without saying you asked.',
+  asking: 'Sending your question…',
+  unsent: 'Question not sent yet',
+  unsentSub: 'no way through from this phone. ask at the bar, the door or anyone in a staff shirt.',
+  sent: 'Question sent',
+  sentSub: 'nobody has looked at it yet.',
+  slowSub: 'no answer yet. the bar, the door or anyone in a staff shirt can answer too.',
+  seen: 'Question seen',
+  seenSub: 'it is being looked at.',
+  answer: 'READ THE ANSWER',
+  hide: 'HIDE IT',
+  change: 'CHANGE',
+  over: 'DONE',
+  said: 'question sent.',
+  okay: 'okay.',
+  old: 'your question from a while ago was never sent. do you still want to ask it?',
+  oldGo: 'ASK IT',
+  row: 'A question to the venue',
+};
+
+/** A while after two people found each other: asked once, on this phone only. */
+export const CHECKIN = {
+  title: (name) => 'All good with ' + name + '?',
+  sub: 'only you see this. your answer goes nowhere.',
+  good: 'All good',
+  goodSub: 'have fun. this will not ask again about them.',
+  finish: 'Finish kindly',
+  finishSub: 'they get a thank-you, and you both go on with the night.',
+  setting: 'Check in on me',
+  settingSub: 'fifteen minutes after you find someone, your phone asks if all is well, with a way out.',
+  due: (name, spot) => 'Time to meet ' + name + ': ' + spot + '.',
+};
+
+/** What this person had put up, taken down by the venue's team. */
+export const WIPED = 'the venue team took down what you posted. keep it kind, and you can post again.';
+
+/** Taken off the app for tonight by the venue's team. */
+export const BENCHED = {
+  title: "You're off the app tonight.",
+  sub: 'The venue team took you off after a report. Nobody here sees you, and your cards stay off.',
+  talk: 'If you think it is a mistake, talk to a member of staff.',
+};
+
+/** A long list, narrowed to an area of the room or to what matters to you (app/ui.jsx useNarrow()). */
+export const NARROW = {
+  title: 'Show only',
+  all: 'everyone',
+  waved: 'waved at you',
+  song: 'your song too',
+  even: 'your score too',
+  danced: 'danced back to you',
+};
+
+/** What the app keeps on this phone, and how to be rid of it. */
+export const KEEPS = {
+  title: 'What this phone keeps',
+  sub: 'only here. the relay forgets the night at six in the morning.',
+  contacts: 'Contacts you both kept',
+  none: 'none yet.',
+  remove: 'REMOVE',
+  removeLabel: (name) => 'Remove ' + name,
+  removed: 'gone from this phone. they may still have yours.',
+  nights: (n) => (n === 1 ? '1 earlier night' : n + ' earlier nights'),
+  dropNights: 'DELETE EARLIER NIGHTS',
+  nightsGone: 'earlier nights deleted.',
+  all: 'DELETE EVERYTHING',
+  allSub: 'your name, your nights, your contacts and these settings. you leave the venue too, and your wristband lets go.',
+  sure: 'Delete everything on this phone?',
+  sureSub: 'this can’t be undone.',
+  yes: 'Yes, delete it all',
 };
 
 /** "by the merch stand — it's the quietest corner" -> "by the merch stand" */

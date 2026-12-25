@@ -96,6 +96,7 @@ export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKee
   const name = matchName(match);
   const hue = HUE[match.intent] || HUE.hi;
   const [up, setUp] = useState(false);
+  const off = match.cant && !match.foundAt;   // called off before they found each other
   return (
     <div className="scr">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -120,7 +121,7 @@ export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKee
       {up && number ? <HoldUp number={number} hue={match.intent} onClose={() => setUp(false)} /> : null}
       {match.foundAt ? (
         <div className="small tnum" style={{ marginBottom: 14, color: 'var(--ok)' }}>{foundBoth(match.foundAt)}</div>
-      ) : match.found ? (
+      ) : off ? null : match.found ? (
         <div className="small" style={{ marginBottom: 14 }}>{FOUND_MINE}</div>
       ) : (
         <div style={{ marginBottom: 14 }}><Cta hue={match.intent} onClick={onFound}>WE FOUND EACH OTHER</Cta></div>
@@ -156,6 +157,7 @@ export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKee
 
 const matchLine = (m) => {
   const name = matchName(m);
+  if (m.cant && !m.foundAt) return 'did not get to meet ' + (m.name ? name : name.toLowerCase());
   if (m.intent === 'song') return 'matched with ' + name + (m.pick ? ' over ' + m.pick : '');
   if (m.intent === 'dance') return 'danced with ' + (m.name ? name : name.toLowerCase());
   if (m.intent === 'guess') return 'teamed up with ' + name + (m.yourScore && m.score ? ', ' + scoreText(m.yourScore) + ' and ' + scoreText(m.score) : '');
@@ -180,6 +182,7 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
   items.sort((a, b) => a.at - b.at);
   const byPhase = PHASES.map((p) => items.filter((it) => phaseOf(show, new Date(it.at)) === p));
   const keptCount = stored.filter((m) => m.kept).length;
+  const keepable = live.filter((m) => !m.cant || m.foundAt || m.kept);   // a meeting called off is nobody met
   const earlier = kept.filter((k) => k.night !== tonightKey());
 
   return (
@@ -212,8 +215,8 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
             <div className="h2">Keep anyone?</div>
             <div className="small" style={{ marginTop: 4 }}>only if you both do. nothing is shared otherwise.</div>
             <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {live.length === 0 ? <span className="small" style={{ paddingTop: 8 }}>nobody to keep tonight — that's fine too.</span> : null}
-              {live.map((m) => (
+              {keepable.length === 0 ? <span className="small" style={{ paddingTop: 8 }}>nobody to keep tonight — that's fine too.</span> : null}
+              {keepable.map((m) => (
                 <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button type="button" className="keeprow" style={{ flex: 1, minWidth: 0 }} aria-pressed={!!m.kept} onClick={() => onKeep(m, !m.kept)}>
                   <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: (HUE[m.intent] || HUE.hi).c }} />

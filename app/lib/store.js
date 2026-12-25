@@ -28,9 +28,41 @@ export function load() {
   };
 }
 
+/** What the phone keeps, in counts: nights before tonight, and the contacts both sides kept. */
+export const keptHere = (s) => ({ nights: Object.keys(s.nights).filter((d) => d !== tonightKey()).length, contacts: s.kept.length });
+
+/** Every night but tonight's, gone from this phone. The contacts stay: they are deleted one at a time. */
+export const dropNights = (s) => ({ ...s, nights: Object.fromEntries(Object.entries(s.nights).filter(([d]) => d === tonightKey())) });
+
+/** One kept contact, gone from this phone; and from tonight's record, so that it is not kept again from there. */
+export function dropKept(s, { night, id }) {
+  const n = s.nights[night];
+  const m = n?.matches?.[id];
+  // Until the relay has heard that it is not kept any more, a view may still carry it: `dropped` keeps it from coming back.
+  const nights = m ? { ...s.nights, [night]: { ...n, dropped: [...(n.dropped ?? []), id], matches: { ...n.matches, [id]: { ...m, contact: '', keptByBoth: false } } } } : s.nights;
+  return { ...s, nights, kept: s.kept.filter((k) => k.night !== night || k.id !== id) };
+}
+
+let erased = false;
+/** Everything the app keeps on this phone, gone, and nothing written after it. A staff sign-in is the staff page's own. */
+export function erase() {
+  erased = true;
+  for (const box of ['localStorage', 'sessionStorage']) {
+    try {
+      const at = globalThis[box];
+      for (const k of Object.keys(at)) if (k.startsWith('otb:') && !k.startsWith('otb:staff')) at.removeItem(k);
+    } catch { /* a private window keeps nothing */ }
+  }
+}
+
 export function save(s) {
+  if (erased) return;
   const dates = Object.keys(s.nights).sort().slice(-NIGHTS_KEPT);
-  const nights = Object.fromEntries(dates.map((d) => [d, s.nights[d]]));
+  const nights = Object.fromEntries(dates.map((d) => {
+    const n = s.nights[d];
+    if (d === tonightKey() || !n?.state || !TONIGHT_ONLY.some((k) => k in n.state)) return [d, n];
+    return [d, { ...n, state: Object.fromEntries(Object.entries(n.state).filter(([k]) => !TONIGHT_ONLY.includes(k))) }];
+  }));
   try { localStorage.setItem(KEY, JSON.stringify({ ...s, nights })); } catch { /* private mode: live for now */ }
 }
 
@@ -96,7 +128,9 @@ export function noteWaves(s, handles) {
 }
 
 /** A match as the phone last saw it — kept even after the relay has forgotten it. */
-export function noteMatch(s, m) {
+export function noteMatch(s, live) {
+  // What is only for finding each other is never written down: how to spot them, what helps them, and asks to move the meeting.
+  const { look: _look, ways: _ways, pronoun: _pronoun, tongues: _tongues, move: _move, stayedAt: _stayed, onWay: _onWay, iAmOnWay: _mine, there: _there, iAmThere: _here, movedAt: _moved, movedBy: _by, noMore: _no, find: _find, away: _away, ...m } = live;
   const key = tonightKey();
   const n = s.nights[key];
   if (!n) return s;
@@ -104,8 +138,11 @@ export function noteMatch(s, m) {
   const next = { ...prev, ...m, seenAt: prev.seenAt || Date.now() };
   if (JSON.stringify(prev) === JSON.stringify(next)) return s;
   let kept = s.kept;
+  const gone = (n.dropped ?? []).includes(m.id);
+  if (gone && m.keptByBoth) return s;
+  const dropped = gone && !m.kept ? n.dropped.filter((x) => x !== m.id) : n.dropped;
   if (m.keptByBoth && m.contact && !kept.some((k) => k.night === key && k.id === m.id)) {
     kept = [...kept, { night: key, id: m.id, name: m.name, contact: m.contact, at: m.at, venue: n.show?.venue || '' }];
   }
-  return { ...s, kept, nights: { ...s.nights, [key]: { ...n, matches: { ...n.matches, [m.id]: next } } } };
+  return { ...s, kept, nights: { ...s.nights, [key]: { ...n, ...(dropped ? { dropped } : {}), matches: { ...n.matches, [m.id]: next } } } };
 }

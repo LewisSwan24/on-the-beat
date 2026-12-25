@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { actShort, someone } from '../copy.js';
+import { NARROW, actShort } from '../copy.js';
 import { sameTrack } from '../lib/opener.js';
-import { Back, Icon, More } from '../ui.jsx';
+import { Back, Icon, More, useNarrow } from '../ui.jsx';
+import { someone } from '../copy.js';
 
 /** S6 — what should the opening track be? Only the track is ever shown. */
 export function Pick({ show, text, setText, onBack }) {
@@ -59,6 +60,7 @@ export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
   // A like is sent at once, and shown at once: the room's answer follows and replaces it.
   const [pending, setPending] = useState({});
   useEffect(() => setPending({}), [wall]);
+  const [rows, chips] = useNarrow(wall, [{ id: 'song', label: NARROW.song, is: (w) => sameTrack(w.pick, pick) }]);
   const liked = (w) => (w.handle in pending ? pending[w.handle] : w.liked);
   const tap = (w) => {
     const next = !liked(w);
@@ -93,7 +95,8 @@ export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
             <span className="body muted">When someone here picks a track, it shows up — the track, never the person.</span>
           </div>
         ) : null}
-        {wall.map((w) => {
+        {chips}
+        {rows.map((w) => {
           const on = liked(w);
           return (
             <div key={w.handle} className="row" style={{ gap: 9, borderColor: on ? 'var(--song)' : undefined }}>

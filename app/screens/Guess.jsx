@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { someone } from '../copy.js';
+import { NARROW } from '../copy.js';
 import { CHECK_MS, checking, quizNow, scoreText } from '../lib/guess.js';
-import { Back, Icon, More } from '../ui.jsx';
+import { Back, Icon, More, useNarrow } from '../ui.jsx';
+import { someone } from '../copy.js';
 
 /** One question's options: pick one, or, once answered, see which was right. */
 function Options({ options, chosen, result, onChoose }) {
@@ -109,6 +110,7 @@ export function Quiz({ quiz, offline, onBack, onAnswer, onTeams }) {
 export function Teams({ teams, score, onBack, onTeam, onMore }) {
   const [pending, setPending] = useState({});
   useEffect(() => setPending({}), [teams]);
+  const [rows, chips] = useNarrow(teams, [{ id: 'even', label: NARROW.even, is: (t) => !!score && t.score?.right === score.right }]);
   const asked = (t) => !!(pending[t.handle] || t.asked);
   return (
     <div className="scr">
@@ -124,7 +126,8 @@ export function Teams({ teams, score, onBack, onTeam, onMore }) {
             <span className="body muted">Stay armed and they'll show up here.</span>
           </div>
         ) : null}
-        {teams.map((t) => {
+        {chips}
+        {rows.map((t) => {
           const on = asked(t);
           return (
             <div key={t.handle} className="row" style={{ gap: 9, borderColor: on ? 'var(--guess)' : undefined }}>

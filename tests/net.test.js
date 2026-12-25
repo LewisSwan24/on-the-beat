@@ -55,8 +55,9 @@ test('a note written with no signal is not sent once it is three minutes old, an
   t.mock.method(Date, 'now', () => at);
   const told = [];
   const n = open({ onMessage: (m) => told.push(m) });
-  const note = (text) => n.send({ t: 'note', match: 'm1', text, wroteAt: Date.now() });
+  const note = (text) => n.send({ t: 'note', match: 'm1', text });
   note('by the stage');
+  n.send({ t: 'onWay', match: 'm1' });
   n.send({ t: 'block', handle: 'h1' });
   at += 2 * 60_000;
   note('at the bar');
@@ -64,10 +65,11 @@ test('a note written with no signal is not sent once it is three minutes old, an
   const [sock] = FakeSocket.all;
   sock.open();
   assert.deepEqual(sock.sent.slice(1).map((m) => m.text ?? m.t), ['block', 'at the bar']);
-  assert.deepEqual(told, [{ t: 'error', why: 'note too old' }]);
+  assert.equal(told.length, 1);
+  assert.deepEqual([told[0].t, told[0].list.map((m) => m.text ?? m.t)], ['unsaid', ['by the stage', 'onWay']], 'both were true only as they were said');
   note('here now');
   assert.equal(sock.sent.at(-1).text, 'here now');
-  assert.ok(sock.sent.every((m) => !('wroteAt' in m)), 'when it was written stays on the phone');
+  assert.ok(sock.sent.every((m) => !('at' in m)), 'when it was written stays on the phone');
 });
 
 test('offline, NOT NOW is queued and also re-said; after the again copies, the queue', () => {

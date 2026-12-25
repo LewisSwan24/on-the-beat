@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createRoom, handleLedger, HANDLES_MAX, INTENTS, MARKS, SPOTS } from './room.js';
-import { MEET_MS, bandShow, cleanCode, newCode } from './band.js';
+import { bandShow, cleanCode, newCode } from './band.js';
 import { addressKey } from './address.js';
 import { rolling } from './limits.js';
 import { createMeter, formatLoad, startLine } from './load.js';
@@ -25,6 +25,7 @@ import { checkCode, entryPrint, isEntry } from './staff.js';
 import { openClips, openNight } from './store.js';
 import { createPusher, isPushService, loadKeys, subscriptionOf } from './push.js';
 import { quizFault, quizOf, withoutQuiz } from './quiz.js';
+import { MEET_MS } from './band.js';
 
 export const WS_PATH = '/api/ws';
 export const PAIR_CHECK_MS = 60_000;          // a pending pairing waits this long for YES
@@ -367,6 +368,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   // its devices buzzing (docs/superpowers/specs/2026-09-29-staff-security-design.md §3).
   const reportsBy = rolling({ ms: REPORT_WINDOW_MS, max: PERSON_REPORTS });
   const reportsFrom = rolling({ ms: REPORT_WINDOW_MS, max: ADDRESS_REPORTS });
+  // Asks for help are counted on their own: no number of reports or questions from a venue's one network shuts them out.
+  const helpsBy = rolling({ ms: REPORT_WINDOW_MS, max: PERSON_REPORTS });
+  const helpsFrom = rolling({ ms: REPORT_WINDOW_MS, max: ADDRESS_REPORTS });
   // Staff signed in with a right passcode tonight: a token's hash -> { key, night, entry, push? }. Good until the
   // venue's 06:00, and only while the venue's passcode entry is the one it was made under: `entry` is its print
   // (§1), and STAFF_CODES is read once, at start, so nothing in memory is under another.
@@ -615,6 +619,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (m.basis !== room.revOf(b.person)) return refuse('changed');
     // A card the venue closed tonight. A band reads any no but `changed` as NOT SENT.
     if (m.intent && room.isClosed(m.intent)) return refuse('closed');
+    if (room.isBenched(b.person)) return refuse('closed');   // taken off the app tonight by the venue's staff
     if (now() - b.setAt < SET_GAP_MS) return refuse('too fast');
     b.setAt = now();
     room.setInvisible(b.person, false, 'band');
@@ -684,6 +689,34 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       .filter((x) => String(x.number) === m.number && !x.finishedAt)
       .sort((x, y) => y.at - x.at)[0];
     return answer(!!meeting && room.finish(b.person, meeting.id, m.say));
+  }
+
+  /** HELP from the wrist, held to say yes: the venue's team is asked to come, as from the phone and under its limits. */
+  function helpFromBand(ws, b) {
+    const r = b.person && staffEntries.has(b.key) ? rooms.get(b.key) : null;
+    const ok = !!r?.room.has(b.person) && (r.room.hasHelp(b.person) || takeReport(r, b.person, ws.addr, { help: true, low: r.room.asksLow(b.person) }));
+    ws.send(JSON.stringify({ t: 'help', ok }));
+    return ok;
+  }
+
+  /** Why a report was not taken, for the phone to say: nobody is behind what it named, or too many came. */
+  const takenWhy = (r, me, m) => (m.handle && !r.room.knows(me, m.handle) ? 'report about nobody' : 'report refused');
+
+  /**
+   * One report, or one ask for help, from a person: ten an hour each and sixty a network, of either. Both count every one sent, so
+   * one who keeps sending stays refused; a refused one is neither kept, logged nor pushed. False when refused, or when nobody can be found under its handle.
+   */
+  function takeReport(r, me, addr, m) {
+    const at = now();
+    const person = (m.help === true ? helpsBy : reportsBy).take(r.key + '|' + me, at);
+    const network = (m.help === true ? helpsFrom : reportsFrom).take(addr, at);
+    if (!person || !network) return false;
+    // To the venue's staff page, with the push that follows, and to its staff devices' notifications. The log says
+    // one came and nothing it says: logs are kept.
+    if (!r.room.report(me, m.handle || null, m.why, { help: m.help === true, kind: m.kind, quote: m.quote === true, low: m.low === true })) return false;
+    console.log('REPORT', plain(r.key), r.room.reports().at(-1).id);
+    alertStaff(r.key, m.help === true);
+    return true;
   }
 
   /**
@@ -1071,7 +1104,138 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
    */
   function closedBy(ws, m) {
     const r = rooms.get(ws.staff.key);
-    if (r?.staff.has(ws) && r.room.setClosed(m.cards)) push(r);
+    if (r?.staff.has(ws) && r.room.setClosed(m.cards)) changedBy(r, m.cards.length ? 'closed' : 'open', (r.room.closed()?.cards ?? []).join());
+  }
+
+  /** Staff plan which cards are closed from a time later tonight, or take a plan off. */
+  function cardPlanBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && (m.drop ? r.room.dropCardPlan(m.at) : r.room.planCards(m.cards, m.at))) push(r);
+  }
+
+  /** Staff shut a meeting spot, or mark the step-free ones. */
+  function placesBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.setPlaces(m.shut, m.easy, m.quieter, m.staffed)) changedBy(r, 'spots');
+  }
+
+  /** Staff write tonight's questions, where the show came with none, or take them off. */
+  function writtenBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.setWritten(m.list)) changedBy(r, m.list.length ? 'quiz' : 'quizOff');
+  }
+
+  /** Staff write how to find a meeting spot. */
+  function findBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (typeof m.text === 'string' && typeof m.spot === 'string' && r?.staff.has(ws) && r.room.setFind(m.spot, m.text)) changedBy(r, 'spots');
+  }
+
+  /** Staff ask everyone wearing one of the venue's wristbands to hand it in, or take that down. */
+  function backBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.askBack(m.where)) changedBy(r, r.room.bandsBack() ? 'back' : 'backOff');
+  }
+
+  /** How many wristbands are on people here, as staff may see it (a few is said as few), and the ask for them if there is one. */
+  function wristbandsOf(r) {
+    const worn = [...bands.values()].filter((b) => b.key === r.key && b.person);
+    const count = (list) => (list.length > 0 && list.length < FEW ? { few: true } : { n: list.length });
+    return {
+      on: count(worn),
+      low: count(worn.filter((b) => b.ws && b.battery !== null && b.battery <= LOW_AT)),
+      lost: count(worn.filter((b) => !b.ws && !b.off && b.goneAt && now() - b.goneAt >= LOST_MS)),
+      back: r.room.bandsBack(),
+    };
+  }
+
+  /** Staff say tonight is seated: new meetings wait for the break or the end. */
+  function pauseBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.setPaused(m.on)) changedBy(r, m.on ? 'paused' : 'resumed');
+  }
+
+  function seatedBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.setSeated(m.on)) changedBy(r, m.on ? 'seated' : 'unseated');
+  }
+
+  /** Staff call a quiet set, or end it: every phone and wristband there goes quiet together. */
+  function quietBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && (m.at === undefined ? r.room.setQuiet(m.mins) : r.room.planQuiet(m.mins, m.at))) changedBy(r, m.at === undefined ? (r.room.quietSet() ? 'quiet' : 'quietOff') : 'quietPlan');
+  }
+
+  /** Staff write a GOOD TO KNOW line, or clear one: every phone there may read it, and none is called to. */
+  function infoBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (typeof m.text === 'string' && r?.staff.has(ws) && r.room.setInfo(m.topic, m.text)) changedBy(r, 'info', m.topic);
+  }
+
+  /** Staff say how long the wait is somewhere, or that they no longer know. */
+  function waitBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.setWait(m.place, m.level)) changedBy(r, 'waits', String(m.place));
+  }
+
+  /** Something lost was handed in, or is with its owner again. */
+  function handedBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (!r?.staff.has(ws)) return;
+    if (typeof m.drop === 'string') { if (r.room.handBack(m.drop)) changedBy(r, 'handedBack'); } else if (typeof m.text === 'string' && r.room.handIn(m.text)) changedBy(r, 'handed', r.room.handed().at(-1).text);
+  }
+
+  /** A line for the team's own board, or one taken off it. Every staff screen there sees it, and no phone. */
+  function boardBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (!r?.staff.has(ws)) return;
+    const done = typeof m.drop === 'string' ? r.room.boardDrop(m.drop) : typeof m.text === 'string' && r.room.boardAdd(m.text, m.by);
+    if (done) push(r);
+  }
+
+  /** Staff write a notice for later tonight, or take one off the list. Every staff screen there sees the list. */
+  function planBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (!r?.staff.has(ws)) return;
+    const done = typeof m.drop === 'string' ? r.room.dropPlan(m.drop) : typeof m.text === 'string' && r.room.planNotice(m.text, m.at, m.zh);
+    if (done) push(r);
+    else if (typeof m.text === 'string') ws.send(JSON.stringify({ t: 'plan', ok: false }));
+  }
+
+  /** Staff are on the way to an ask for help, or not after all; and someone reported is off the app tonight, or back on. */
+  function reportBy(ws, m) {
+    if (typeof m.id !== 'string' || typeof m.on !== 'boolean') return;
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && (m.t === 'coming' ? r.room.markComing(m.id, m.on) : r.room.bench(m.id, m.on))) {
+      if (m.t === 'coming') push(r); else changedBy(r, m.on ? 'off' : 'on');
+    }
+  }
+
+  /** Somebody on the team takes a report on, or lets it go: every staff screen there says who has it. */
+  function takeBy(ws, m) {
+    if (typeof m.id !== 'string' || typeof m.by !== 'string') return;
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.takeOn(m.id, m.by)) push(r);
+  }
+
+  /** The team's own words on a report, for whoever has the page next. */
+  function noteBy(ws, m) {
+    if (typeof m.id !== 'string' || typeof m.text !== 'string') return;
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.noteOn(m.id, m.text)) push(r);
+  }
+
+  /** Staff take down what a reported person has put up. */
+  function wipeBy(ws, m) {
+    const r = rooms.get(ws.staff.key);
+    if (typeof m.id === 'string' && r?.staff.has(ws) && r.room.wipe(m.id)) changedBy(r, 'wipe');
+  }
+
+  /** A line from the team to someone who asked for help. */
+  function replyBy(ws, m) {
+    if (typeof m.id !== 'string' || typeof m.text !== 'string') return;
+    const r = rooms.get(ws.staff.key);
+    if (r?.staff.has(ws) && r.room.replyTo(m.id, m.text)) push(r);
   }
 
   /** What staff said for the venue (its opener, notice, times and closed cards), to its staff sockets not yet told it. */
@@ -1127,8 +1291,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   const openAt = (key) => rooms.get(key)?.room.reports().filter((x) => !x.handledAt).length ?? 0;
 
   /** A report was taken at `key`: its devices are told now, or when the window ends. */
-  function alertStaff(key) {
+  function alertStaff(key, help = false) {
     const w = alerts.get(key);
+    // Somebody asked for help: that never waits for a window to end.
+    if (w && help) { clearTimeout(w.timer); alerts.delete(key); pushAll(key); return; }
     if (w) { w.again = true; return; }
     pushAll(key);
   }
@@ -1178,6 +1344,12 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (m.t === 'notice') noticeBy(ws, m);
       if (m.t === 'times') timesBy(ws, m);
       if (m.t === 'closed') closedBy(ws, m);
+      if (m.t === 'plan') planBy(ws, m);
+      if (m.t === 'reply') replyBy(ws, m);
+      if (m.t === 'wipe') wipeBy(ws, m);
+      if (m.t === 'coming' || m.t === 'bench') reportBy(ws, m);
+      if (m.t === 'take') takeBy(ws, m);
+      if (m.t === 'note') noteBy(ws, m);
       if (m.t === 'push') pushFrom(ws, m);
       if (m.t === 'signout') signOutFrom(ws);
       return;
@@ -1207,6 +1379,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       }
       const nextRoom = roomFor(key);
       if (!nextRoom) { ws.send(JSON.stringify({ t: 'error', why: 'too many venues' })); return; }
+      // A room as full as this machine holds: better one more person outside than everybody's night slow. Whoever is in
+      // it stays, and whoever was here tonight has some room kept to come back to. So does somebody who needs the venue's
+      // team: HELP_ROOM more, and no more than that, since any phone can say so.
+      const space = peopleMax * (nextRoom.room.wasHere(me) ? BACK_ROOM : 1) + (m.help === true && staffEntries.has(key) ? HELP_ROOM : 0);
       ws.r = nextRoom;
       ws.me = me;
       stopGrace(ws.r, me);
@@ -1272,21 +1448,17 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'answer': room.answer(me, m.q, m.choice); break;
       case 'team': room.team(me, m.handle); break;
       case 'block': room.block(me, m.handle); break;
+      case 'unblock': room.unblock(me, m.handle); break;
       case 'report': {
-        // Ten an hour a person and sixty a network. Both count every report sent, so one who keeps sending stays
-        // refused; a refused report is neither kept, logged nor pushed.
-        const at = now();
-        const person = reportsBy.take(r.key + '|' + me, at);
-        const network = reportsFrom.take(ws.addr, at);
-        if (!person || !network) { ws.send(JSON.stringify({ t: 'error', why: 'report refused' })); break; }
-        // To the venue's staff page, with the push below, and to its staff devices' notifications. The log says
-        // one came and nothing it says: logs are kept.
-        if (room.report(me, m.handle || null, m.why)) {
-          console.log('REPORT', plain(r.key), room.reports().at(-1).id);
-          alertStaff(r.key);
-        }
+        // Changing the words of an ask for help already open is not another report.
+        if (m.help === true && room.hasHelp(me)) { if (room.report(me, null, m.why, { help: true, kind: m.kind, low: m.low === true }) === 'words') alertStaff(r.key, true); break; }
+        if (!takeReport(r, me, ws.addr, m)) ws.send(JSON.stringify({ t: 'error', why: takenWhy(r, me, m), ...(m.help === true ? { help: true } : {}) }));
         break;
       }
+      case 'reportMore':
+        if (room.reportMore(me, String(m.id ?? ''), m.text)) alertStaff(r.key);
+        break;
+      case 'helpOver': room.helpOver(me); break;
       case 'fill': {
         // A venue card: made by the first fill with a venue, then each empty field first in wins (spec §1). The
         // address is counted here and never passed to the room: the night file must not hold addresses.
@@ -1306,6 +1478,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'found': room.found(me, m.match); break;
       case 'finish': room.finish(me, String(m.match ?? ''), String(m.say ?? '')); break;
       case 'admit': room.admit(me, String(m.join ?? ''), String(m.say ?? '')); break;
+      case 'helpLow': room.setHelpLow(me, m.on); break;
+      case 'noArea': if (typeof m.on === 'boolean') room.setNoArea(me, m.on); break;
+      case 'passed': room.setPassed(me, m.list); break;
+      case 'staffed': room.setStaffed(me, m.on); break;
       case 'note': room.note(me, String(m.match ?? ''), String(m.text ?? '')); break;
       case 'clip': {
         const to = m.to ? String(m.to) : null;
@@ -1314,6 +1490,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         if (!to ? room.postClip(me, ref) === false : room.danceBack(me, to, ref) === false) {
           // They are gone, blocked or invisible, or LET'S DANCE! is closed tonight. Keep nothing for nobody.
           r.clips.delete(ref);
+          if (!to) room.postClip(me, null);   // the one before it went to make room: no tile for a clip that is not there
           ws.send(JSON.stringify({ t: 'error', why: 'clip refused' }));
           return;
         }
@@ -1332,6 +1509,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         stopGrace(r, me);
         r.sound.delete(me);
         r.beat.delete(me);
+        room.callOff(me);
         room.leave(me);
         r.sockets.delete(ws);
         ws.r = null;
@@ -1556,7 +1734,24 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   const lights = setInterval(() => tickBands(), lightsEveryMs);
   // Who is near whom, worked out in each room; only the views that changed are sent (push).
   function tickNear() {
-    for (const r of rooms.values()) safely('near', () => { if (r.room.nearTick()) push(r); });
+    for (const r of rooms.values()) safely('clock', () => {
+      const near = r.room.nearTick();
+      const late = r.room.dropLate();  // one that missed its time by too much to be true
+      const sent = r.room.sendDue();   // a notice staff wrote for now
+      if (sent) r.room.logAdd('notice', r.room.notice()?.text);
+      if (sent) r.noticeAt = now();
+      const go = r.room.goDue();        // somebody's own time to leave
+      const ended = r.room.endTimers();   // a card shown for a while, whose while is up
+      const again = r.room.helpWaiting();   // somebody asked for help, and nobody on the team has answered
+      if (again) alertStaff(r.key, true);
+      const loud = r.room.quietOver();
+      const hush = r.room.quietDue();       // a quiet set staff planned for now
+      if (hush) r.room.logAdd('quiet');
+      const cards = r.room.cardsDue();      // cards staff planned to close or open now
+      if (cards) r.room.logAdd(r.room.closed() ? 'closed' : 'open', (r.room.closed()?.cards ?? []).join());
+      if (near || sent || go || ended || again || loud || hush || cards || late) push(r);
+      else saidTo(r);   // a wristband gone quiet changes nothing on a phone, and staff see it here
+    });
   }
   const nearly = setInterval(() => tickNear(), NEAR_TICK_MS);
   // The relay's own load, said every loadEveryMs while anyone is on it (relay/load.js): counts and sizes, no names. The
@@ -1664,8 +1859,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       const left = recent(list, at);
       if (left.length) tries.set(addr, left); else tries.delete(addr);
     }
-    reportsBy.prune(at);
-    reportsFrom.prune(at);
+    for (const kept of [reportsBy, reportsFrom, helpsBy, helpsFrom]) kept.prune(at);
     for (const r of rooms.values()) {
       let changed = false;
       for (const [ref, c] of r.clips) {
