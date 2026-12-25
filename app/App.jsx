@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
-import { BAND_OFF, FINISH, GUIDE, HOW, HUE, JOIN, LEAVE, PROMISES, REPORT, WHERE, matchName, someone, teamHere } from './copy.js';
+import { BAND_OFF, FINISH, GUIDE, HOW, HUE, JOIN, LEAVE, PROMISES, REPORT, UNCLIP, WHERE, matchName, someone, teamHere } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
 import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
@@ -809,6 +809,11 @@ export default function App() {
     go('home', { replace: true });
   };
 
+  const unclipSheet = () => setSheet({
+    title: UNCLIP.title, sub: UNCLIP.sub, close: 'Cancel',
+    rows: [{ icon: 'cancel', label: UNCLIP.yes, fg: 'var(--stop)',
+      onTap: () => { const live = net.current?.live(); net.current?.send({ t: 'unclip' }); setSheet(null); say(live ? UNCLIP.done : UNCLIP.later); } }],
+  });
   const tileSheet = (c) => setSheet({
     title: c.toYou ? someone(c.band) + ' danced back to you' : someone(c.band),
     sub: 'dance back and they see yours. no names either way.', close: 'Cancel',
@@ -1033,7 +1038,7 @@ export default function App() {
         backTo={backTo} onBack={back} onSend={sendClip} onKeep={keepClip}
         onNotThis={() => { setBackTo(null); go('floor', { replace: true }); }} />;
       break;
-    case 'floor': body = <Floor floor={view.floor} mine={view.me?.clip} mineKind={view.me?.clipKind} room={room} onBack={back} onTile={tileSheet} />; break;
+    case 'floor': body = <Floor floor={view.floor} mine={view.me?.clip} mineKind={view.me?.clipKind} room={room} onBack={back} onTile={tileSheet} onUnclip={view.me?.clip || view.me?.sentBack ? unclipSheet : null} />; break;
     case 'quiz':
       body = <Quiz quiz={view.quiz} offline={status === 'offline'} onBack={back}
         onAnswer={(q, choice) => net.current?.send({ t: 'answer', q, choice })} onTeams={() => go('teams')} />;

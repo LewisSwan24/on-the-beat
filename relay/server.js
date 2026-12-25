@@ -1320,6 +1320,11 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         ws.send(JSON.stringify({ t: 'sent', to }));
         break;
       }
+      case 'unclip':
+        // Every dance of theirs here, now: the bytes too, so an address somebody still has opens nothing.
+        for (const [ref, c] of r.clips) if (c.by === me) r.clips.delete(ref);
+        room.unclip(me);
+        break;
       case 'leave': {
         // Carried until it is heard: the phone re-sends it until this answer comes.
         const b = bandOf(r.key, me);

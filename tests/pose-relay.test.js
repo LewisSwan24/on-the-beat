@@ -97,3 +97,20 @@ test('a dance back may be a photo, and the one it goes to sees a photo', async (
     assert.equal(back.kind, 'photo');
   });
 });
+
+test('taking them back: off the floor, from the one it went straight to, and its address opens nothing any more', async () => {
+  await withRelay(async ({ phone }, get) => {
+    const ana = await phone(VENUE);
+    const ben = await phone(VENUE);
+    ben.send({ t: 'clip', mime: 'image/jpeg', data: JPEG().toString('base64') });
+    const [bens] = (await ana.until((v) => v.floor.length === 1)).floor;
+    ana.send({ t: 'clip', mime: 'image/jpeg', data: JPEG().toString('base64') });
+    ana.send({ t: 'clip', mime: 'image/jpeg', data: JPEG().toString('base64'), to: bens.handle });
+    const seen = (await ben.until((v) => v.floor.some((c) => c.toYou))).floor;
+    for (const c of seen) assert.equal((await get(c.ref)).status, 200);
+    ana.send({ t: 'unclip' });
+    await ben.until((v) => v.floor.length === 0);
+    for (const c of seen) assert.equal((await get(c.ref)).status, 404);
+    assert.equal((await ana.until((v) => !v.me.clip)).floor.length, 1, "Ben's own stays");
+  });
+});
