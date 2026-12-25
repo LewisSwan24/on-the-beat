@@ -50,6 +50,26 @@ test('a phone holding NOT NOW joins with quiet', () => {
   assert.equal(FakeSocket.all[0].sent[0].quiet, true);
 });
 
+test('a note written with no signal is not sent once it is three minutes old, and its writer is told; everything else still goes', (t) => {
+  let at = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => at);
+  const told = [];
+  const n = open({ onMessage: (m) => told.push(m) });
+  const note = (text) => n.send({ t: 'note', match: 'm1', text, wroteAt: Date.now() });
+  note('by the stage');
+  n.send({ t: 'block', handle: 'h1' });
+  at += 2 * 60_000;
+  note('at the bar');
+  at += 61_000;
+  const [sock] = FakeSocket.all;
+  sock.open();
+  assert.deepEqual(sock.sent.slice(1).map((m) => m.text ?? m.t), ['block', 'at the bar']);
+  assert.deepEqual(told, [{ t: 'error', why: 'note too old' }]);
+  note('here now');
+  assert.equal(sock.sent.at(-1).text, 'here now');
+  assert.ok(sock.sent.every((m) => !('wroteAt' in m)), 'when it was written stays on the phone');
+});
+
 test('offline, NOT NOW is queued and also re-said; after the again copies, the queue', () => {
   const n = open();
   n.say('invisible', { t: 'invisible', on: true, seq: 11 });

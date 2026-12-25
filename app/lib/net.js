@@ -35,6 +35,9 @@ const MUST = ['block', 'report', 'unclip'];   // what is never dropped to make r
  */
 export const SAID_ORDER = ['sound', 'beat', 'pair', 'practice', 'invisible', 'profile', 'pick', 'arm', 'leave'];
 
+/** A note says where somebody is as they write it. One still waiting for signal after this long is not sent: it would arrive as if just said. */
+const NOTE_OLD_MS = 3 * 60_000;
+
 export function connect({ venue, me, onView, onStatus, onMessage }) {
   let ws = null;
   let heard = 0;
@@ -52,7 +55,10 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
   const said = Object.fromEntries(SAID_ORDER.map((k) => [k, null]));
 
   const status = (s) => onStatus?.(s);
-  const raw = (m) => ws?.send(JSON.stringify(m));
+  const raw = ({ wroteAt, ...m }) => {
+    if (wroteAt && Date.now() - wroteAt > NOTE_OLD_MS) { onMessage?.({ t: 'error', why: 'note too old' }); return; }
+    ws?.send(JSON.stringify(m));
+  };
   const isOpen = () => ws && ws.readyState === 1;
 
   function put(m) {
