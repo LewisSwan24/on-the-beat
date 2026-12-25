@@ -117,10 +117,30 @@ starts, so a change is a restart, and a *Before doors* job like any other
    draw comes from the quiz and the person, so a reload or a restart asks them
    the same five, and changing any question draws everyone again.
 
+   And an entry may carry what the venue knows about itself every night, so
+   staff need not type it again: `info`, the *Good to know* lines by topic
+   (`water`, `toilets`, `access`, `quiet`, `aid`, `lost`, `home`, up to 90
+   characters each); `easy`, which of its `spots` are step-free, and
+   `quieter`, which are away from the speakers; `staffed`, which staff can
+   see from where they stand; `find`, how to find a spot,
+   by its name; and
+   `seated`, `true` for a seated show. `markFloor` is how loud, in dBm, a
+   marker must be heard to name its area, where a walk of the venue says -56
+   is wrong for it. Staff can change all but that one for tonight
+   on their page. Write only what the venue has told you.
+
+   ```json
+   "info": { "water": "Free at every bar" },
+   "easy": ["by the cloakroom"], "seated": true
+   ```
+
    A quiz that breaks any of that is dropped with a `shows: the quiz of …`
    line in the log, and its show stands without one, which closes LET'S
    GUESS! there. Change a quiz before doors: a restart with a corrected quiz
    starts everyone's answers and team-ups again.
+   Then check it: `npm run shows -- shows.json` reads it as the relay will,
+   says what would be dropped, and points at likely slips such as a headline
+   before the doors.
 2. Upload it beside the old one, then move it into place. flyctl's `put` will
    not overwrite a file that is already there, so a straight `put` works only
    the first time; the move works every time and leaves no gap:
@@ -441,7 +461,7 @@ The console `show` is read-only and always safe. The face says the rest:
 | Low battery on `show` | Charge it on USB | It charges while worn; the Plus also says its mA draw. |
 
 Phones: a locked screen is not a leaving: the relay keeps a phone for two
-minutes of silence, and a paired band holds its person for an hour. If a
+minutes of silence (twenty if its person asked to be told while it sleeps), and a paired band holds its person for an hour. If a
 list looks stale, reopening the app reconnects it; usually it reconnects by
 itself first.
 
@@ -468,6 +488,25 @@ cards* on the staff page, **CLOSE**, then **CLOSE IT**.
 
 Closed cards last the night, a restart included, and go at 06:00 with the
 rest of what staff said.
+
+## During the night: an emergency, or a stopped show
+
+The venue's own plan comes first: the app is not an alarm, and not everybody
+here has it open. On the staff page, *THE SHOW*:
+
+1. *PAUSE IT*, then *YES, PAUSE IT FOR EVERYONE*. Every phone says the app is
+   paused and not to go to a meeting spot, and wristbands say `PAUSED` when
+   they are woken.
+2. Send an important notice with what to do. The ready lines are there in
+   English and Chinese. It takes the whole screen on phones that are open, and
+   calls the ones whose owners turned notifications on. A phone that is locked
+   with neither hears nothing.
+   A screen showing the poster fills with the same words within 20 seconds,
+   and with *Please follow the staff here* if the app is paused with no notice.
+3. Keep the reports tab open: asking for help works all through it.
+4. *LET IT GO ON* when the venue says so. People are back on the card they
+   were on, and meetings whose number has run out can bring it back
+   themselves.
 
 ## During the night: naming the first song
 

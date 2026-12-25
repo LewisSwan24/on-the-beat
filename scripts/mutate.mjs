@@ -16,7 +16,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -117,7 +117,10 @@ export function mutate({ root, list, run = (m) => runTests(root, m), read = read
   }
   const stuck = leftMutated();
   if (stuck.length) say('\nFILES LEFT MUTATED: ' + stuck.map((s) => `${s.path} (pristine copy ${s.copy})`).join(', '));
-  else say(`all ${pristine.size} file${pristine.size === 1 ? '' : 's'} read back byte for byte as they began`);
+  else {
+    rmSync(keep, { recursive: true, force: true });   // the copies are for putting a file back by hand: none needs it
+    say(`all ${pristine.size} file${pristine.size === 1 ? '' : 's'} read back byte for byte as they began`);
+  }
   say(`done: ${list.length} mutations, ${survivors} survivors`);
   return { results, survivors, leftMutated: stuck };
 }

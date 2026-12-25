@@ -638,6 +638,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   }
 
   function leaveRoom(r, me) {
+    r.tells.delete(me);   // out of the room, there is nothing to tell them; their phone says it again if it comes back
     r.room.leave(me);
     push(r);
     gcRoom(r);

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { NARROW, PICKED, WANTED, actShort, whoIs } from '../copy.js';
 import { sameTrack } from '../lib/opener.js';
 import { Back, Icon, More, TellWhen, useNarrow } from '../ui.jsx';
-import { someone } from '../copy.js';
 
 /** S6 — what should the opening track be? Only the track is ever shown. */
 export function Pick({ show, folded = false, text, setText, onBack }) {

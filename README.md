@@ -33,7 +33,7 @@ A band that knows no Wi-Fi nearby is set up from any phone: hold its side button
 
 ## For a venue
 
-- **The staff page**, `/staff`, is for the venue's own team: reports from the floor, a notice to every phone, moved set times, and naming the opening song.
+- **The staff page**, `/staff`, is for the venue's own team: reports and asks for help from the floor, a notice to every phone, a quiet set, moved set times, and naming the opening song.
 - **The poster**, `/poster/<venue>`, goes on a wall or a screen by the door. It says what this is and how to play, has a code into the app, and shows tonight live from the relay.
 
 One relay machine is planned for about 100 people a venue. [What is not done](docs/not-done.md) has the measurements behind that number.

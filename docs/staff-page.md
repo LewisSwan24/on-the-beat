@@ -45,6 +45,133 @@ Every report reaches the venue's own team at `/staff`
   the tap finds it signed in, and each sign-in after that turns them on
   again by itself. SIGN OUT reaches the relay: that sign-in, and its
   notifications, end on every tab that shared it.
+- **Nobody took it.** An ask for help, or a report that cannot wait, is sounded
+  and notified again every two minutes, three times at most, until somebody
+  takes it, answers it or marks it handled.
+- **Asked without it showing.** Some asks say so in red. Whoever asked does not
+  want the people near them to know: walk over as if by chance and do not say
+  that they asked. Their phone says only *Question sent*, then *Question seen*
+  once you tap ON THE WAY, and never buzzes for it.
+- **Somebody needs help.** GET HELP on a phone, or `GET HELP?` held on a
+  wristband, puts a card above everything else on the page, with the area
+  the person is in now and never their name. *ON THE WAY* tells them so on
+  their phone and wristband. If nobody presses that or *I'VE GOT THIS*
+  within two minutes the page sounds and the devices are notified again,
+  three times at most, and after three minutes the phone tells its person to
+  go to a member of staff. They can press *I'M OK NOW* themselves. The team
+  can write back, with a ready line or its own: only that person's phone
+  shows it, and their wristband says `TEAM: SEE PHONE`.
+- **Three tabs.** *REPORTS*, *THE SHOW* (notices, times, the opener) and *THE
+  ROOM* (numbers, a quiet set, cards, meeting spots, wristbands). Somebody
+  asking for help stands above all three.
+- **What it is about, who has it, and notes.** A report can carry one of a
+  few kinds, and urgent ones come first. *I'VE GOT THIS* puts a name on it
+  for the team (kept on that device until its sign-in ends), and *ADD A NOTE*
+  leaves the team a line. Neither reaches a phone.
+- **The team board.** Up to thirty short lines for the rest of the team, tied
+  to no report, each with a time and the name its writer goes by. *DONE* takes
+  one off. No phone is ever sent it, and it goes with the night.
+- **Other devices.** The page says how many devices are signed in tonight.
+  *SIGN OUT THE OTHERS* ends every sign-in but this one, with its alerts: for a
+  lost phone, or a shift that has gone home. Whoever has the passcode can sign
+  in again; if the passcode itself is out, change it.
+- **Sheets to print.** Two pages of A4, in English and Chinese: one for the
+  doors, and one for the inside of a toilet door, whose code opens the app at
+  asking the team to come. Print the second only if somebody watches this page
+  all night.
+- **Before doors.** A short list at the top says what is ready: notifications,
+  the alert tried, the times, the *Good to know* lines, a step-free spot, the
+  markers. The page works it out by itself.
+- **By area.** With more than three reports, the list can be narrowed to one
+  area of the room, each with how many came from it: a bar with four in an hour
+  is worth a walk.
+- **Not connected.** After five seconds out of reach, or at once when a tap
+  cannot be sent, a red band on top of the page says since when, that reports
+  are not coming in and that nothing tapped is sent. After twenty it sounds once.
+- **Who has read it.** Under an important notice stands how many phones have
+  put it away, and how many are here: numbers only, and under five it says so
+  and no more. A phone that is locked or elsewhere has not read it, so the
+  number says how much an announcement is still needed.
+- **Pause the app.** For an emergency, or a show that has stopped, on *THE
+  SHOW*. Every phone says the app is paused and not to go to a meeting spot,
+  wristbands go to `PAUSED`, nobody is on a list and no new meeting begins.
+  GET HELP, reports, blocking and the friend somebody came with still work.
+  *LET IT GO ON* brings everybody back to the card they were on. Send an
+  important notice with it: the pause itself does not say why.
+- **Where things stand.** Everything the team has set that is still in force, in
+  one list above the tabs, for whoever comes on shift. It is not there when
+  nothing is.
+- **Handed in tonight.** Lost things the team is holding, up to twenty. Guests
+  see the list under *Good to know*. Write what it is and nothing that only its
+  owner would know.
+- **How long the wait is.** One tap for the bar, the toilets, the merch and the
+  cloakroom. Guests see it under *Good to know* and on the poster, with the time
+  it was said, for 30 minutes.
+- **Practise.** Two made-up asks to answer one step at a time, for somebody new
+  to the page. It is all on that screen: nothing is sent.
+- **Cards for later.** Under *Tonight's cards*, up to four times at which cards
+  close or open by themselves, such as LET'S DANCE! when the headline starts.
+- **Urgent only.** A device can sound and be notified for asks for help and the
+  urgent kinds alone, such as one behind a busy bar. If every device with
+  notifications says so, they are all still notified of every report.
+- **Show a guest.** A line on the whole screen, in the language the guest reads,
+  for someone who cannot hear you. It can be said aloud too, where the device
+  has a voice for that language. Nothing is sent.
+- **What the team did tonight.** *THE ROOM* ends with every change made from the
+  page, on any device, and when: notices, times, cards, spots, a quiet set,
+  somebody taken off the app. It names nobody and goes at 06:00.
+- **A quiz of your own.** Where the show came with no questions, *THE SHOW* has
+  a place to write them: three or more, each with four options and the right
+  one marked. LET'S GUESS opens as soon as they are on the phones, and they go
+  at 06:00. Changing them starts everybody again. Write only what you are sure
+  of.
+- **Questions.** *Ask the venue team*, in the phone's menu, sends a question or
+  something lost. It sits below the reports as *Someone asks*, with ready
+  answers; the answer is on their phone at once.
+- **Writing back.** *WRITE BACK* on any open report sends a line to whoever made
+  it. They stay unnamed. They can add to a report up to three times, which
+  opens it again if it was handled.
+- **Trying the alert.** *TRY THE ALERT* makes every staff page open at the venue
+  flash and sound, and sends a test notification to the devices that turned them
+  on. No report is made. For before doors.
+- **Taking somebody off the app.** On a report about a person, *TAKE OFF THE
+  APP* hides them for tonight and stops them showing a card. Their phone
+  says the venue's team did it, not who reported, and it can be undone.
+- **Taking down what somebody posted.** *TAKE DOWN THEIR POSTS*, on a report
+  about a person, removes their track, clip or photo, dances they sent, words
+  on how to spot them and notes. They stay in, are told the team did it and not who
+  reported, and may post again.
+- **Good to know.** One short line each for water, toilets, step-free ways, a
+  quieter spot, first aid, lost and found and getting home. They wait on
+  every phone for whoever looks, and call nobody. Lines, step-free spots and a
+  seated show can also come with the shows file (`docs/show-night.md`).
+- **A quiet set.** For 30, 60 or 90 minutes no phone at the venue buzzes and
+  every wristband is dim, steady and silent. An answer to an ask for help
+  still gets through. It ends by itself or with *END IT NOW*, and everyone's
+  own settings come back.
+- **A quiet set for later.** One can be planned for a time tonight, and starts by
+  itself.
+- **A seated show.** While it is on, two people who match are told to meet at
+  the break or after the show, by tonight's times, and not in the middle of a
+  song. With no times given it changes nothing.
+- **Meeting spots.** *CLOSE* takes a spot out for tonight, and anyone on their
+  way there is sent to an open one. *STEP-FREE* marks a spot for guests who
+  have asked, in their settings, to meet only at those; *QUIETER* and *STAFF
+  CAN SEE IT* mark one for guests who would rather meet there. Mark the last
+  only where somebody from the team really stands. The last open spot cannot
+  be closed.
+- **Wristbands back.** *ASK FOR THEM BACK* puts `HAND ME BACK` on every
+  wristband being worn at the venue and a line on its person's phone, until
+  that wristband is unpaired or the team stops asking.
+- **Finding a report. With more than three, *TO DO*, *MINE* and *ALL ABOUT
+  THEM* narrow the list.
+- **Notices for later, and tonight in numbers.** A notice can be written now
+  for a time tonight. The numbers are counts of people, with any under five
+  not given.
+- **A notice in Chinese too.** A typed notice can carry its own Chinese, which
+  phones reading Chinese show. The ready lines are in both already.
+- **In Chinese** with the 简体 and 繁體 buttons, like the poster:
+  `/poster/<venue>?lang=zh`, `?lang=hant`, or `?lang=both` for each language in turn.
 - **Reports last the night.** A venue with a staff page keeps tonight's
   reports even once everyone has left, so a team that signs in later still
   sees them; at 06:00 they go. A restart or a deploy keeps them, and keeps
@@ -56,6 +183,11 @@ Every report reaches the venue's own team at `/staff`
   and a line on their Tonight. Only the latest stands; *TAKE DOWN* removes it.
   A new one goes at most every 20 seconds per venue, since each one reaches
   every phone there, and the page says how long to wait.
+- **An important notice.** With *Important* ticked, a notice fills every phone's
+  screen until it is read, gets through a quiet set, NOT NOW and hushed
+  phones, does not wait for the last one, and holds back planned notices while
+  it is up. Wristbands say `VENUE: SEE PHONE`. It is for safety, beside an
+  announcement and never instead of one.
 - **Moving the times.** *Show times* holds the night's five times. A row's
   −5 and +5 move it and every time after it, as a late start does; a time can
   also be typed. Nothing goes until *SAVE TIMES*, and the relay takes only five

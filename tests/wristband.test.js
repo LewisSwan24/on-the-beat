@@ -29,6 +29,12 @@ after(async () => {
 
 // ---------- §0: the key proves the id ----------
 
+/** A worn band's show without its clock, which every one carries (NOT NOW shows it): checked to be minutes past midnight. */
+function clockless({ clock, ...show }) {
+  assert.ok(Number.isInteger(clock) && clock >= 0 && clock < 1440, 'the clock: ' + clock);
+  return show;
+}
+
 test('a hello whose key does not hash to its id is refused: a new id, an unpaired record, a paired one', async () => {
   const stranger = await hello({ t: 'wristband', id: bandIdOf(newKey()), key: newKey(), v: 2 });
   assert.deepEqual([stranger.reply, stranger.closed], [{ t: 'error', why: 'bad band' }, 4001], 'a new id with the wrong key');
@@ -473,7 +479,7 @@ test('a band paired with the switch off gets it in its pairing flash; letters an
   await ana.until((v) => v.me.check);
   assert.equal('sound' in (await band.until((s) => s.kind === 'check')), false);
   ana.send({ t: 'confirm', yes: true });
-  assert.deepEqual(await band.until((s) => s.kind === 'test'), { kind: 'test', sound: false });
+  assert.deepEqual(clockless(await band.until((s) => s.kind === 'test')), { kind: 'test', sound: false });
   close(ana, band);
 });
 
@@ -509,7 +515,7 @@ test('leave forgets the switch; the grace does not, and away carries it', async 
   again.send({ t: 'pair', code: next.show.code });
   await again.until((v) => v.me.check);
   again.send({ t: 'confirm', yes: true });
-  assert.deepEqual(await next.until((s) => s.kind === 'test'), { kind: 'test' });
+  assert.deepEqual(clockless(await next.until((s) => s.kind === 'test')), { kind: 'test' });
   close(again, ben, band, next);
 });
 
@@ -568,7 +574,7 @@ test('a band paired with the beat off gets it in its pairing flash; letters and 
   await ana.until((v) => v.me.check);
   assert.equal('beat' in (await band.until((s) => s.kind === 'check')), false);
   ana.send({ t: 'confirm', yes: true });
-  assert.deepEqual(await band.until((s) => s.kind === 'test'), { kind: 'test', beat: false });
+  assert.deepEqual(clockless(await band.until((s) => s.kind === 'test')), { kind: 'test', beat: false });
   close(ana, band);
 });
 
@@ -589,7 +595,7 @@ test('leave forgets the beat switch; the grace does not, and away carries it', a
   again.send({ t: 'pair', code: next.show.code });
   await again.until((v) => v.me.check);
   again.send({ t: 'confirm', yes: true });
-  assert.deepEqual(await next.until((s) => s.kind === 'test'), { kind: 'test' });
+  assert.deepEqual(clockless(await next.until((s) => s.kind === 'test')), { kind: 'test' });
   close(again, ben, band, next);
 });
 

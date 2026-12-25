@@ -59,6 +59,25 @@
   100 to 250 are not. Whether the quota bites is still unseen: no night with
   people has run on it, and the lines to watch are a `cpu` stuck near 6%
   beside seconds of loop lag.
+- **The December 2026 work has been built, not tried.** Everything on
+  `dev/next` from 24 Dec 2026 (the app in Chinese, settings, GET HELP, two who
+  came together, moving a meeting, notifications for guests, the calm and
+  dimmer wristband, GET HELP on the wrist, the staff page's new panels, seated
+  shows, quiet waves, views in parts, the full-room door, important notices,
+  questions to the team, quieter spots, languages, the marker list, the menu,
+  trying SAY HI alone, a quiz written by staff, more time on the wristband,
+  meeting between the sets, the team's log, pausing the app, taking your own
+  clips back, *Not for me*, spots staff can see, *I'm at the spot*, a time to
+  go and pronouns)
+  compiles. No test suite, browser, phone or
+  wristband has run it. The figures above were measured before views were
+  sent in parts, lists were capped at forty rows and phones nobody is looking
+  at were caught up only every four seconds, so what a room now costs is not
+  known: `scripts/load.mjs`, with and without `--whole` and
+  `--pocket 0.8`, is the measurement to make, and 400 people a room is a guess until it is.
+  One part has a figure: on 25 Dec 2026 the room alone, with no sockets, worked out and wrote every
+  person's view for 300 people in 34 ms on a laptop, where the build before December
+  took 85 ms, and a view was 4.4 KB instead of 18.6 KB. The median of nine passes, one run each.
 - **Who is near has not met a crowd.** On 27 Sep 2026 it ran on both real
   bands through the Fly relay, each paired to a stand-in phone on SAY HI with
   a third phone that had no band. Each band joined the Wi-Fi under an address
@@ -113,9 +132,10 @@
   back must reach the floor itself is held only by the relay's tests. The
   -56 dBm floor rests on the crowd
   model's losses for distance and bodies, calibrated on two bands on a desk.
-  A real venue's walls may want another floor, and it is one constant in
-  the relay (`MARK_FLOOR`). There is one floor for every venue, and a marker
-  is not listed or shown to the venue anywhere. Channels 12 and 13 are
+  A real venue's walls may want another floor: its entry in the shows file
+  may give one (`markFloor`, Dec 2026, not tried). The staff page lists the
+  markers any band has heard tonight and says when one is faint or has gone
+  quiet; one never heard is not listed. Channels 12 and 13 are
   allowed in Australia and not everywhere: a marker used elsewhere would
   hop 1 to 11. A marker on a laptop's USB may be switched off with it; a
   marker wants a wall charger. Since 30 Sep 2026 the walk has its tool:
@@ -342,8 +362,9 @@
   from the 14 Oct test, built 15 Oct: `/poster/<venue>`, in the app's own
   look, with tonight live from the relay (`docs/how-it-works.md`). Checked at
   390 and 1440 wide, the count moving within 20 s of a phone joining. Not
-  yet seen on a real wall screen or scanned from across a room, and no
-  printable version: a paper copy would need tonight's part left off.
+  yet seen on a real wall screen or scanned from across a room. Four A4 sheets
+  to print (`?sheet=join`, `help`, `band` and `cards`, Dec 2026) have not been
+  printed.
 - **Meetings of three or four have run in the tests, not with people.** Built
   on 19 Oct 2026: `tests/group.test.js` holds who is asked, who may answer, every way an
   ask ends, LET'S FINISH taking only one person out, and found across the

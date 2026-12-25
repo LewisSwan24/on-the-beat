@@ -93,7 +93,9 @@ was red-teamed and hardened. A red/blue pass found and closed:
   limit the report is refused, unlogged and unpushed, and the phone says to tell
   a member of staff. The log is still capped at a thousand a venue, but
   drops the reports the team has handled first, and a venue's reports go at
-  06:00. The counts are in memory: a restart clears them
+  06:00. Asks for help have the same two limits, counted apart, so reports and
+  questions cannot use up the asks of a venue whose phones share one network.
+  The counts are in memory: a restart clears them
   (`tests/staff.test.js`, `tests/limits.test.js`).
 - **The staff page.** A passcode is kept only as a scrypt entry, and every
   sign-in by passcode counts on the pairing counters, five a socket and
@@ -105,13 +107,28 @@ was red-teamed and hardened. A red/blue pass found and closed:
   only under the passcode entry it was made with, so a changed passcode
   ends its sign-ins at the restart. A socket is a phone, a wristband
   or staff, never two, including one that joins while its passcode is being
-  checked; a staff socket can only mark reports. Staff see a person only as
+  checked. Since Dec 2026 a staff sign-in does more than mark reports: it can
+  put words on every phone (one notice every 20 seconds at most), close cards
+  and meeting spots, start a quiet set, take down what a reported person
+  posted and take them off the app for the night. A stolen passcode can
+  therefore disturb a night, though it still cannot show who anybody is. The
+  team's own log lists each change, and SIGN OUT THE OTHERS ends every other
+  sign-in. Staff see a person only as
   a tag of six hex digits made with a key drawn at start (kept in the night
   file, so it survives a restart), and never who reported; the relay's
   log says only which venue and which report, with anything a stranger could
   shape in a venue name replaced. What it cannot tell: someone
   with many phones can report one person from each, so `reported 5 times by
   5 people` is a lead for staff to look into, not proof.
+- **An ask for help seen by the wrong person.** Whoever asks for help may be
+  standing beside the reason for it, and their screen used to say so in large
+  type. An ask can now be kept off the screen: the phone and the wristband say
+  nothing of help, nothing buzzes or is read aloud, and staff are told not to
+  say that they were asked (`low` on a report in `relay/room.js`).
+- **An action said twice.** A phone sends again what it cannot tell arrived,
+  each action under a name of its own (`once`). The relay does each name once a
+  person, and remembers the newest 4,000 a room, so a flood of names costs a
+  bounded amount of memory and makes nobody else's action count as done.
 - **A flood of venue joins.** `join` is unthrottled and each new venue is a room
   object; the room table now has a ceiling that reclaims empty venues under
   pressure and refuses a new one only when every venue is genuinely in use, and
@@ -130,9 +147,14 @@ was red-teamed and hardened. A red/blue pass found and closed:
   limit per address would turn real people away), and the only bound is Fly's
   2,500 connections. A room costs the square of its people, so one client
   holding a thousand sockets in one venue pins the CPU (a full round of views
-  took about 4 s at 1000 people on a laptop core). **That is not fixed**, and
-  the machine is not meant for it: about 100 people a venue is what the door
-  is planned around (*What is not done*, first bullet). What the third review
+  took about 4 s at 1000 people on a laptop core). Since Dec 2026 a room takes
+  400 people (`PEOPLE_MAX`), and a phone past that is told the room is full and
+  asks again by itself. Whoever was here tonight has some room kept to come
+  back to, and so does a phone asking for help. **What is left**: one client
+  holding 400 made-up people keeps everybody new out of a venue, and nothing
+  here can tell it from a crowd behind one Wi-Fi. The number is a guess until
+  the load rig has run on this code, and about 100 people a venue is still
+  what the door is planned around (*What is not done*, first bullet). What the third review
   (1 Oct 2026, the code since 29 Sep) did fix is that the handle memo had made
   a room's memory square as well, at about 62 bytes a pair: 58 MB at 1000
   people and 151 MB at 1500, against the 207 MB the Fly machine gives its

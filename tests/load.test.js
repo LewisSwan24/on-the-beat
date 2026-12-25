@@ -24,6 +24,7 @@ async function rig(args, env = {}) {
   const child = spawn(process.execPath, [script, ...args, '--json', out], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LOAD_EVERY_MS: '1000', ...env } });
   let err = '';
   child.stderr.on('data', (d) => { err += d; });
+  child.stdout.on('data', (d) => { err += d; });   // where it says that a worker died without reporting, and with what code
   const code = await new Promise((done) => child.on('close', done));
   try {
     assert.equal(code, 0, 'the probe exited ' + code + '; stderr: ' + err);

@@ -203,6 +203,40 @@ that was taken.
   every reconnect, and the relay carries it on the shows to that person's
   band and to no other. A band nobody has claimed chirps as it is, and a
   claimed band has the switch in its first show.
+- **It can be calm, dimmer, or slower.** Three switches in the phone's
+  *Settings*.
+  Calm: nothing blinks, flashes or pulses, and a call is one steady colour
+  for as long as the flashes would have lasted. Dimmer: half brightness,
+  as a battery at 15% does by itself. More time: a woken face, a result and a
+  choice each wait twice as long. Calm and more time need firmware that knows
+  the field; dimmer works on any.
+- **What comes next.** A woken face's second line can say what is next
+  tonight: a later meeting, or the next of the show's times. A notice, or the
+  venue's team being on the way, calls once in white with a sound of its own.
+- **The time.** With its words up, a second press of FACE shows the venue's
+  time and the battery; a third brings the words back. Never over a meeting
+  number or a question. The relay says the time with each show (`clock`), and
+  the band counts on from it.
+- **A friend's *You ok?*** `YOU OK?` over `SIDE: YES FACE: NO`, on the finish
+  ask's green face, for two minutes or until it is answered. SIDE held tells the
+  friend all is good; FACE held tells them to come, and which area. It is the
+  finish ask with the number `00`, so bands already flashed can answer it.
+- **On my way.** While its person has somebody to find, SIDE steps to `COMING`
+  after OFF. It asks `COMING?`, and only a SIDE hold says yes. The band shows
+  `TOLD`, and the other's phone and wrist say so, as from *ON MY WAY* on the
+  phone. Once that is said the same place in the chooser is `HERE`, with
+  `HERE?`, for *I'M AT THE SPOT*. A band from before 25 Dec 2026 goes on
+  offering `COMING`, which then changes nothing.
+- **Asking for help.** Where the venue has a staff page, SIDE steps to
+  `GET HELP` after OFF (and FINISH). It asks `GET HELP?`, and only a SIDE
+  hold says yes. The band shows `ASKED`, then `TEAM TOLD` or `HELP IS COMING`
+  when it is woken, and `TEAM: SEE PHONE` when the team has written back.
+  Somebody who chose *Keep every ask for help off my screens* in Settings
+  sees `ASKED` for that moment and none of the later lines.
+- **Other lines it can say under a card.** `NOTICE: SEE PHONE`, `FRIEND: YOU
+  OK?` and `FRIEND: COME`, `FRIEND: WAIT` and `FRIEND: LEAVING` from the friend its person came with, `THEY CAN'T
+  COME` when a meeting is called off, `TIME TO GO` when the time its person
+  set to leave by has come, `PAUSED` while the venue's team has paused the app, and `HAND ME BACK` when the venue wants its wristbands. Each calls once, as a notice does.
 - **A lit card pulses on the beat.** While a card is lit at rest (`HI :)`,
   `FIRST SONG?` or `LET'S DANCE!`, never a meeting number, the letters, the
   check, the test light or NOT NOW), the band listens to the room, and once

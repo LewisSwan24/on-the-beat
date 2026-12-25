@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mutate } from '../scripts/mutate.mjs';
 
 // scripts/mutate.mjs puts back what it breaks. It was written after a restore threw, the mutant stayed on disk, and
@@ -10,12 +10,15 @@ import { mutate } from '../scripts/mutate.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'otb-mutate-test-'));
 const quiet = () => {};
+/** mutate(), and the rescue copies it keeps for a file it could not put back go when these tests end. */
+const rescued = [];
+const tidied = (o) => { const out = mutate(o); rescued.push(...out.leftMutated.map((x) => dirname(x.copy))); return out; };
 const make = (name, text) => { const p = join(dir, name); writeFileSync(p, text); return p; };
 
 test('a mutation the tests notice is killed, one they do not is a survivor, and the file is back either way', () => {
   const p = make('a.js', 'const a = 1;\r\nconst b = 2;\r\n');
   const seen = [];
-  const out = mutate({
+  const out = tidied({
     root: dir, say: quiet,
     list: [{ name: 'a', file: 'a.js', from: 'a = 1', to: 'a = 9', tests: ['x'] }, { name: 'b', file: 'a.js', from: 'b = 2', to: 'b = 9', tests: ['x'] }],
     run: (m) => { seen.push(readFileSync(p, 'utf8')); return { fail: m.name === 'a' ? 1 : 0, failed: [] }; },
@@ -30,7 +33,7 @@ test('a mutation the tests notice is killed, one they do not is a survivor, and 
 test('a "from" that is not in the file exactly once is skipped and the file is not touched', () => {
   const p = make('b.js', 'x x\n');
   let ran = 0;
-  const out = mutate({ root: dir, say: quiet, list: [{ name: 'twice', file: 'b.js', from: 'x', to: 'y', tests: ['t'] }, { name: 'none', file: 'b.js', from: 'z', to: 'y', tests: ['t'] }], run: () => { ran += 1; return { fail: 1 }; } });
+  const out = tidied({ root: dir, say: quiet, list: [{ name: 'twice', file: 'b.js', from: 'x', to: 'y', tests: ['t'] }, { name: 'none', file: 'b.js', from: 'z', to: 'y', tests: ['t'] }], run: () => { ran += 1; return { fail: 1 }; } });
   assert.equal(ran, 0);
   assert.deepEqual(out.results.map((r) => r.verdict), ['skipped', 'skipped']);
   assert.equal(readFileSync(p, 'utf8'), 'x x\n');
@@ -46,7 +49,7 @@ test('a restore that fails a few times is retried until the file is read back as
     if (writes > 1 && failures > 0) { failures -= 1; throw new Error('EBUSY'); }
     writeFileSync(path, bytes);
   };
-  const out = mutate({ root: dir, say: quiet, retryWaitMs: 1, write, list: [{ name: 'c', file: 'c.js', from: 'c = 1', to: 'c = 2', tests: ['t'] }], run: () => ({ fail: 1 }) });
+  const out = tidied({ root: dir, say: quiet, retryWaitMs: 1, write, list: [{ name: 'c', file: 'c.js', from: 'c = 1', to: 'c = 2', tests: ['t'] }], run: () => ({ fail: 1 }) });
   assert.deepEqual(out.leftMutated, []);
   assert.equal(readFileSync(p, 'utf8'), 'const c = 1;\n');
 });
@@ -62,7 +65,7 @@ test('a file that cannot be put back stops the run at once and is named, with it
     writeFileSync(path, bytes);
   };
   let ran = 0;
-  const out = mutate({
+  const out = tidied({
     root: dir, say: (s) => said.push(s), retryWaitMs: 1, write,
     list: [{ name: 'd', file: 'd.js', from: 'd = 1', to: 'd = 2', tests: ['t'] }, { name: 'e', file: 'e.js', from: 'e = 1', to: 'e = 2', tests: ['t'] }],
     run: () => { ran += 1; return { fail: 1 }; },
@@ -80,16 +83,16 @@ test('a restore that "succeeds" but leaves different bytes is not believed', () 
   // The write says nothing and does nothing after the mutant went in.
   let writes = 0;
   const write = (path, bytes) => { writes += 1; if (writes === 1) writeFileSync(path, bytes); };
-  const out = mutate({ root: dir, say: quiet, retryWaitMs: 1, write, list: [{ name: 'f', file: 'f.js', from: 'f = 1', to: 'f = 2', tests: ['t'] }], run: () => ({ fail: 1 }) });
+  const out = tidied({ root: dir, say: quiet, retryWaitMs: 1, write, list: [{ name: 'f', file: 'f.js', from: 'f = 1', to: 'f = 2', tests: ['t'] }], run: () => ({ fail: 1 }) });
   assert.equal(out.leftMutated.length, 1);
   assert.equal(readFileSync(p, 'utf8'), 'const f = 2;\n', 'and it really is still the mutant, which the result says');
 });
 
 test('a test report that cannot be read is not counted as a kill', () => {
   make('g.js', 'const g = 1;\n');
-  const out = mutate({ root: dir, say: quiet, list: [{ name: 'g', file: 'g.js', from: 'g = 1', to: 'g = 2', tests: ['t'] }], run: () => ({ fail: NaN, failed: [] }) });
+  const out = tidied({ root: dir, say: quiet, list: [{ name: 'g', file: 'g.js', from: 'g = 1', to: 'g = 2', tests: ['t'] }], run: () => ({ fail: NaN, failed: [] }) });
   assert.equal(out.results[0].verdict, 'unread');
   assert.equal(out.survivors, 1);
 });
 
-test.after(() => rmSync(dir, { recursive: true, force: true }));
+test.after(() => [dir, ...rescued].forEach((d) => rmSync(d, { recursive: true, force: true })));

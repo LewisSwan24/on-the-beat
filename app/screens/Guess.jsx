@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ANSWERS, NARROW, SHOW, whoIs } from '../copy.js';
 import { CHECK_MS, checking, quizNow, scoreText } from '../lib/guess.js';
 import { Back, Icon, More, TellWhen, focusHead, useNarrow } from '../ui.jsx';
-import { someone } from '../copy.js';
 
 /** One question's options: pick one, or, once answered, see which was right. */
 function Options({ options, chosen, result, onChoose }) {

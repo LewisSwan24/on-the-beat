@@ -135,8 +135,8 @@ not a room*.
 - **Passes when**, on the page it writes, the marker's curve clears the -56
   dBm line where its crowd will stand, and is under the -60 line where it
   should not name anyone. If it does not, move the marker first; if the room
-  still disagrees, the venue wants another floor (`MARK_FLOOR` in
-  `relay/room.js`, a code change and a deploy).
+  still disagrees, the venue wants another floor: `markFloor` in its entry in the
+  shows file (Dec 2026, not tried yet).
 - **Then** record the readings and the spots in *Markers have met two bands,
   not a room*. When the walk is done, `marker off` at the marker's console
   turns it back into a wristband.
@@ -355,6 +355,68 @@ the show, between steps 11 and 17.
   meeting's own number.
 - **Then** the bullets in docs/not-done.md on found, on UNPAIR and LET'S
   FINISH, and on meetings of three or four.
+
+### 21. The December 2026 work, by hand
+
+Nothing built on `dev/next` in Dec 2026 has run on a phone or a band. Run
+`npm test` and fix what it finds before this night. Then, with two guest
+phones, one paired band and one staff device, in this order: the parts that
+keep people safe come first.
+
+1. **Block and report with no signal.** Flight mode on, block one person and
+   report another within a few seconds, flight mode off. *Passes when* the
+   phone never said it was done while it was not, staff see one report, not
+   two, and the two never see each other again.
+2. **GET HELP**, from a phone, from a band, and from a phone with no signal.
+   *Passes when* staff devices sound each time, call again after two minutes
+   if nobody answers, and a phone that could not send it says so.
+3. **GET HELP with *Keep it off my screen*.** Hand the phone to somebody who
+   does not know. *Passes when* they cannot tell from it that help was asked
+   for, before and after staff tap ON THE WAY and write back.
+4. **Pause the app**, with people on cards and one meeting under way.
+   *Passes when* both phones and the band change within seconds, nothing can
+   be started, GET HELP still works, and everybody is back where they were
+   after LET IT GO ON.
+5. **TAKE MINE BACK.** One clip on the floor and one sent straight back to
+   somebody, then take both back. *Passes when* neither opens on any other
+   phone, and an open page of the floor loses them within seconds.
+6. **The camera.** Leave its screen while the phone still asks for permission,
+   and switch to another app and back, on an iPhone and an Android. *Passes
+   when* the camera light is off whenever its screen is not up, and the
+   picture is there again on return.
+7. **Notifications for guests**, phone locked, one Android and one iPhone
+   (added to the Home Screen first). *Passes when* a match calls, and the
+   words on the lock screen name nobody.
+8. **Moving a meeting**, ON MY WAY from the phone and COMING from the band.
+   *Passes when* the other phone and band say so.
+9. **I'm at the spot**, from the phone, and as `HERE` from a flashed band.
+   *Passes when* the other phone says since when and their wrist says
+   `THEY'RE HERE`.
+10. **Not for me.** Take somebody off the list, then have them wave. *Passes
+    when* neither the phone nor the wristband calls, and UNDO brings the wave.
+11. **A time to go**, two minutes ahead, with the phone locked and in NOT NOW.
+    *Passes when* the wristband, or a notification, says so.
+12. **Two who came together.** Link two phones, ask YOU OK?, answer from the
+   band.
+13. **Chinese**, simplified and traditional, on one whole evening's screens,
+   read by somebody who reads it. Then *Easier to read*, *Larger* text and a
+   screen reader over the home screen, a card and GET HELP.
+14. **The staff page on a small phone**: every panel of the three tabs opens
+   and its buttons can be tapped.
+15. **Paper and the big screen.** Print the four sheets and scan each code.
+    Send an important notice with the poster up: the whole screen says it.
+16. **Help taken back.** GET HELP on a phone that is then locked; staff tap
+    ON THE WAY, then NOT COMING AFTER ALL. *Passes when* the phone and the
+    wristband both say so, and the staff page calls again if nobody answers.
+17. **I'm OK now, with somebody on the way.** *Passes when* the staff page says
+    it, and the person walking over is not left with a card that just went.
+18. **A spot closed under two people walking to it**, both phones locked.
+    *Passes when* both phones and both wristbands say the meeting moved.
+19. **YOU OK? left unanswered** for five minutes. *Passes when* the one who
+    asked is told once, with GET HELP beside it.
+
+- **Then** *The December 2026 work has been built, not tried* in
+  docs/not-done.md: strike what ran, and say on which phones.
 
 ## What this night cannot settle
 

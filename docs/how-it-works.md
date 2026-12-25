@@ -38,7 +38,72 @@ What each kind of yes shows the other side before it is returned:
 | a team-up (LET'S GUESS!) | never: like a like, it shows only on your own list, as ASKED; they see your score, never your answers, and learn you asked only if they team up back |
 
 None of them is ever reported as declined. A yes that is not returned just
-never becomes a match.
+never becomes a match. A wave or an ask can be taken back until it is
+answered. A wave can also be made quietly: the other person is told nothing
+unless they wave too, and then it is a match. A meeting can be moved to another time or place if everyone in it
+agrees, and until both have found each other either can say *Can't make it*:
+it ends at once and the other is told.
+
+*TELL ME WHEN SOMEONE IS*, on an empty list, says once when the first person
+is on it, by notification too if the phone is asleep. The relay forgets it when
+the person leaves.
+
+*Hide which area I'm in* makes every guest see *in this room* for you. Staff
+still see the area with an ask for help, and a friend with *Come and find me*.
+It is in the night's file, so a restart does not show the area for the seconds
+before the phone is back.
+
+*Languages you speak or sign* go to the people you match with, until that
+meeting is finished. *Say it on the screen* holds up its ready lines in the
+language the other person reads, and says them aloud only in a voice stored on
+the phone.
+
+A block can be taken back by the one who made it, from *What you told the
+team* in the menu. The phone keeps that list, without names. The other person
+is told of neither, and a block of their own still stands.
+
+A report about somebody in a meeting can carry the last five messages they
+wrote to the person reporting, if that person taps for it. Otherwise staff
+never see what people write to each other.
+
+A phone takes up to six seconds to notice that its line is dead. What was tapped
+in those seconds is sent again when it is back, and done once (`once` in
+`app/lib/net.js` and `relay/server.js`). After a long gap it says who it is,
+then what waited, at a pace the relay takes.
+
+After one visit the app opens with no signal: its worker (`app/public/sw.js`)
+keeps the page with every file it names. On a network that does not answer in
+four seconds the kept page opens, and the new one is kept for next time.
+
+*GET HELP* is said to have been sent only once the relay shows it back. Until
+then the phone says the team does not know, and where to go instead, and says
+it again by itself (`app/lib/help.js`). After ten minutes out of reach it asks
+the person first. A full room lets in twenty more people who need the venue's
+team (`HELP_ROOM`), such as whoever scanned the sheet on a toilet door.
+
+*Meet between the sets*, in *How I like to meet*, puts a match made during a set at the
+break or after the show, as a seated night does for everybody. It holds if
+either of the two asked. The other sees the time, and can ask for another.
+
+*ON MY WAY* tells the others in a meeting, once, while they are still looking
+for each other; it goes when the time or place changes.
+
+*What others see of you*, in the menu, draws your own row as a stranger's phone
+has it now. A meeting's number is up for fifteen minutes; if they have not
+found each other by then, either can bring it back, twice a meeting
+(`AGAIN_MAX`), at the same spot. *Say it on the screen* fills the phone with a
+few words to hold up, and sends nothing.
+
+Counts of people follow one rule: a number under five is not shown, to a
+guest (how busy a card is, the most wanted tracks) or to staff (*Tonight in
+numbers*), so a count never points at somebody.
+
+Two things are kept that a guest has to ask for. Two people who came together
+can link their phones (`relay/room.js` `duos`): each stops seeing the other
+on lists, others see that a row is two people, and a match with one names
+both. They can ask each other *You ok?* or say *Come and find me*, which
+tells the friend, and nobody else, which area they are in. And a phone can ask to be told while it is asleep, below.
+
 
 ## How it is built
 
@@ -56,8 +121,36 @@ never becomes a match.
     30 s, in memory, and never leaves the relay. Every five seconds each
     room works out who is near whom and who is in which area, and pushes
     only the views that changed.
+  - A phone is sent what changed, not its whole view again
+    (`relay/parts.js`): a whole view when it joins, then the fields and list
+    rows that differ. A page loaded before this still gets whole views.
+  - A phone nobody is looking at says so, and is caught up every four seconds
+    at most (`POCKET_MS`), at once when it is looked at again, and at once
+    while a pairing waits for its YES. Its person's wristband is not slowed.
+  - With *Save data* on, a clip on the floor loads only when it is tapped.
+  - A list is at most forty rows a phone (`LIST_MAX`). Which forty is each
+    phone's own turn through the room, anyone a yes went to or came from is
+    always among them, and SHOW OTHERS turns to the next.
+  - A room takes 400 people (`PEOPLE_MAX` in the environment changes it).
+    One more waits at the door: the phone says the room is full and asks
+    again by itself every 15 to 30 s. Whoever is in stays in, and someone
+    who was in earlier tonight can still come back a quarter past that
+    number.
+  - After a restart every phone and band comes back at its own moment (half to
+    one and a half times the wait, and a pocketed phone up to five seconds
+    later), so they do not all arrive in one instant.
   - A dropped socket is not leaving: a person stays in the room for two
-    minutes, so a locked screen does not cost them their place.
+    minutes, so a locked screen does not cost them their place, and for
+    twenty if they asked to be told while their phone sleeps.
+  - `relay/calls.js` decides what is worth waking a sleeping phone for: a
+    match, a meeting now due, an ask, a wave, a word from the venue, or the
+    team being on its way. It is off until its person turns it on, for one
+    night. The push carries one word and a language, never a name, an area
+    or a card, and none goes while the app is on their screen or a live
+    wristband is on their wrist. In NOT NOW only the team's answer goes. The
+    browser's subscription is kept with the night, in the night file too, and
+    goes when they leave or at 06:00. The push itself passes through the
+    browser maker's service, sealed for that one phone.
   - Clips are kept in memory, one on the floor per person, for an hour.
     The canvas says "it loops on the floor for an hour", and it does. Every
     room's clips together stay under 40 MB, about a hundred floor clips of
@@ -140,6 +233,28 @@ never becomes a match.
     `localStorage` (where it was, what it did, who it met) and, for good,
     any contact both sides kept. A night gets its own random id, so a person
     is not the same stranger to the relay two nights running.
+  - `i18n/`: the app in English and Chinese. English is the source and stays
+    in the code; each line is looked up in `i18n/zh.js` as it is drawn, so a
+    line with no Chinese shows in English. A phone set to Chinese gets
+    Chinese, and *Settings* changes it. What people and the venue type is
+    never translated, and the wristband speaks English.
+    Traditional Chinese is made from the same file by a table (`i18n/hant.js`);
+    `node scripts/hant-check.mjs` lists characters the table lacks.
+  - `lib/looks.js`: *Settings*, kept on the phone: language, text size,
+    contrast, less movement, the cards as a list, the phone's buzz and a flash
+    with it, reminders, a check-in after meeting someone, and hush while the
+    headline plays.
+  - `screens/About.jsx`: two pages of the menu. *About me* is one form: how
+    they spot you, your pronouns, your languages and what helps you; the same
+    form is on a meeting. *How I like to meet* has five switches (just two,
+    between sets, where staff can see, quieter, step-free). Both are told to
+    the relay: the form is shown to matches only, the switches to nobody.
+  - `lib/checkin.js` and `lib/nudge.js` are the phone's own clock: *All
+    good?* fifteen minutes after two people found each other, a reminder when
+    a later meeting is due, at the break and before the headline. The relay
+    hears nothing of them.
+  - `lib/nightcard.js` draws the night as a picture on the phone: the act,
+    the venue, the date and counts. Nobody they met is on it.
   - `lib/phase.js`: DOORS · SUPPORT · BREAK · HEADLINE · AFTER, from the show's
     own times and the phone's clock. A time before six in the morning belongs
     to the night before.
@@ -150,9 +265,9 @@ never becomes a match.
     lets an iPhone add it to the Home Screen.
   - `poster.html` and `poster/`: the poster, a third page of the same build,
     served at `/poster/<venue>` (`/poster` alone lists tonight's venues). It
-    asks `/api/poster?v=<venue>` every 20 s for the venue, its times and how
-    many people play there tonight, a count and nothing a person said, and
-    never the quiz. Its code is this site's own address. It is on the relay's
+    asks `/api/poster?v=<venue>` every 20 s for the venue, its times, the
+    cards open tonight, how many people play there (never a number under
+    five), and nothing a person typed. Never the quiz. Its code is this site's own address. It is on the relay's
     origin on purpose: on another host the relay would have to accept it and
     the app's policy allow it. Fitted to one 1440×900 screen with nothing to
     scroll, and to a phone.

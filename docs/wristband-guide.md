@@ -33,10 +33,10 @@ Almost everywhere: FACE wakes it, and FACE held is NOT NOW. The tables are group
 
 | the wristband shows | FACE | FACE held | SIDE | SIDE held |
 |---|---|---|---|---|
-| `READY` / `SIDE TO CHANGE` | wakes it for six seconds | NOT NOW: dark at once | shows your card; each press after steps HI, SONG, DANCE, GUESS, OFF, FINISH, UNPAIR (FINISH only while a meeting is yours to finish); three seconds after the last it sends | as a press |
+| `READY` / `SIDE TO CHANGE` | wakes it for six seconds | NOT NOW: dark at once | shows your card; each press after steps HI, SONG, DANCE, GUESS, OFF, COMING, FINISH, GET HELP, UNPAIR (COMING only while you have someone to find, FINISH only while a meeting is yours to finish, GET HELP only where the venue has a team); three seconds after the last it sends | as a press |
 | `your card` / `SIDE: NEXT` | wakes it | NOT NOW | the next card | sends this one now |
 | `your card` / `SENDING` | nothing | NOT NOW | nothing | nothing |
-| `SET` / `CHANGED` / `NOT SENT` / `ASKED` | wakes it | NOT NOW | starts a new choice | nothing |
+| `SET` / `CHANGED` / `NOT SENT` / `ASKED` / `TOLD` | wakes it | NOT NOW | starts a new choice | nothing |
 | `NOT NOW` / `SIDE TO CHANGE` | shows NOT NOW and its battery | nothing | shows the card it comes back on, then steps | comes back, on the card you had |
 | `your score` / `RIGHT` | wakes it | NOT NOW | as on READY: shows your card, then steps | nothing |
 | `your card` / `HOLD SIDE TO SHOW` | nothing | nothing | the next card | comes back on this card |
@@ -47,11 +47,34 @@ Almost everywhere: FACE wakes it, and FACE held is NOT NOW. The tables are group
 |---|---|---|---|---|
 | `a number` / `MEET` | stops the blinking, and nothing else | NOT NOW | stops the blinking, and nothing else | nothing |
 | `a number` / `HOLD SIDE: FOUND` | nothing | NOT NOW | opens the chooser | we found each other |
+| `a number` / `THEY'RE COMING` / `THEY'RE HERE` | stops the blinking, and nothing else | NOT NOW | opens the chooser | we found each other |
 | `a number` / `FOUND: WAITING` | nothing | NOT NOW | nothing | nothing |
 | `SOMEONE WAVED` / `HOLD SIDE: WAVE BACK` / `WAITING - HOLD SIDE` | nothing | NOT NOW | nothing | waves back to the newest; so does raising your wrist and waving |
 | `WAVE BACK` / `SENDING` | nothing | NOT NOW | nothing | nothing |
-| `FINISH` / `FINISH?` / `HOLD SIDE: YES` | calls it off | NOT NOW | FINISH: UNPAIR next. FINISH?: calls it off | FINISH: asks FINISH? at once. FINISH?: asks your match to finish the meeting: SENDING, then ASKED |
+
+### Asking, and being asked
+
+| the wristband shows | FACE | FACE held | SIDE | SIDE held |
+|---|---|---|---|---|
+| `GET HELP` / `GET HELP?` / `HOLD SIDE: YES` | calls it off | NOT NOW | GET HELP: UNPAIR next. GET HELP?: calls it off | GET HELP: asks GET HELP? at once. GET HELP?: asks the venue team to come to you: SENDING, then ASKED |
+| `COMING` / `COMING?` / `HERE` / `HERE?` / `HOLD SIDE: YES` | calls it off | NOT NOW | COMING, HERE: FINISH next. COMING?, HERE?: calls it off | COMING: asks COMING? at once. COMING?: tells whoever you are meeting that you are on your way: SENDING, then TOLD. after that it is HERE, for when you are at the spot |
+| `FINISH` / `FINISH?` / `HOLD SIDE: YES` | calls it off | NOT NOW | FINISH: GET HELP or UNPAIR next. FINISH?: calls it off | FINISH: asks FINISH? at once. FINISH?: asks your match to finish the meeting: SENDING, then ASKED |
 | `FINISH?` / `SIDE: YES FACE: NO` | wakes it | not yet: your match is told, and it does not go NOT NOW | only wakes it | yes: the meeting is finished for you both, and the card you met on goes off (back to `READY`) |
+| `YOU OK?` / `SIDE: YES FACE: NO` | wakes it. the friend you came with is asking | no: they are told to come and find you, and which area you are in | only wakes it | yes: they are told all is good |
+
+### A line under your card
+
+These stand on the small line, under whatever the wristband shows at the time.
+
+| the wristband shows | FACE | FACE held | SIDE | SIDE held |
+|---|---|---|---|---|
+| `MOVED: SEE PHONE` / `NEW PLAN? PHONE` / `JOIN? SEE PHONE` | wakes it. where or when you meet has changed, somebody asks to change it, or somebody asks to join: it is on your phone | NOT NOW | as on the screen it stands on | as on the screen it stands on |
+| `THEY WROTE` | wakes it. they wrote where they are: read it on your phone | NOT NOW | as on the screen it stands on | as on the screen it stands on |
+| `THEY CAN'T COME` | wakes it. they called the meeting off: nobody is waiting for you | NOT NOW | as on the screen it stands on | as on the screen it stands on |
+| `TEAM TOLD` / `HELP IS COMING` / `TEAM: SEE PHONE` | wakes it. you asked for help: the team knows, is on the way, or wrote to you | NOT NOW. they still come | as on the screen it stands on | as on the screen it stands on |
+| `FRIEND: YOU OK?` / `FRIEND: COME` / `FRIEND: WAIT` / `FRIEND: LEAVING` / `FRIEND: ALL GOOD` / `FRIEND: NO ANSWER` | wakes it. the friend you came with is asking, has answered, or has not answered you for five minutes: it is on your phone | NOT NOW | as on the screen it stands on | as on the screen it stands on |
+| `LOW BATTERY` | wakes it. it may not last the night: ask for another where you got it | NOT NOW | as on the screen it stands on | as on the screen it stands on |
+| `NOTICE: SEE PHONE` / `VENUE: SEE PHONE` / `HAND ME BACK` / `PAUSED` / `TIME TO GO` | wakes it. the venue told everyone something, wants its wristband back or paused the app, or it is the time you set to leave | NOT NOW | as on the screen it stands on | as on the screen it stands on |
 
 ### Setting up and pairing
 
@@ -99,7 +122,7 @@ On any screen, FACE and SIDE held together for three seconds turns it off. POWER
 | `tick` | any key going down |
 | `double` | a hold that sends: coming back, waving back, found, a finish |
 | `down` | NOT NOW |
-| `up` | SET, a YES, TEST THE LIGHT, ASKED, a meeting finished |
+| `up` | SET, a YES, TEST THE LIGHT, ASKED, TOLD, a meeting finished |
 | `fall` | CHANGED, a check that ended without YES, or not yet to your FINISH |
 | `low` | NOT SENT |
 | `ask` | the pairing check: the number to look for; or your match asks to finish |

@@ -109,6 +109,11 @@ see `npm ci` itself, the base image, `setpriv` or the volume's ownership.
   the app's Content-Security-Policy until an iPhone has tried it (*What is not
   done*); any other value stops the relay starting, and the first lines of its
   log say `app policy: …`. The staff page's policy is not in the switch.
+- **An error in the relay stays small.** A message that throws closes its own
+  socket (`socket: a wave threw (TypeError)`), and work the relay does by its
+  own clock loses only that piece (`timer: view threw (TypeError at
+  room.js:2650)`, once a minute for each kind). The night goes on for everyone
+  else. Either line is a bug to fix the next day, and the place in it is where.
 - **The relay says its own load.** Its log (`flyctl logs -a on-the-beat`)
   carries `load:` lines: one at start, with the ceiling V8 puts on the
   process's heap and the memory the machine has, and one a minute while

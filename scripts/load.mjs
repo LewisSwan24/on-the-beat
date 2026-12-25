@@ -17,6 +17,9 @@
 //   node scripts/load.mjs --phones 100 --clip-kb 375 --clip-min 8000 --clip-max 20000
 //                                                  # every phone also posts a clip of that size every 8-20 s, to the
 //                                                  # floor or back to someone on it: 375 KB is a real five seconds
+//   node scripts/load.mjs --phones 100 --whole     # every view whole, to set beside a run in parts
+//   node scripts/load.mjs --phones 100 --pocket 0.8
+//                                                  # each phone in a pocket four fifths of the time, as at a show
 //
 // What it measures, per stage:
 //   relay CPU % (one core = 100) and RSS, sampled once a second from outside;
@@ -39,11 +42,12 @@ import { fork, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { cpus, platform, tmpdir, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { unlinkSync } from 'node:fs';
+import { rmSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { parseLoad } from '../relay/load.js';
 import { parseCpu, parseMemory, startCgroupRelay } from './cgroup-host.mjs';
+import { withPart } from '../relay/parts.js';
 import { bandIdOf } from '../relay/server.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,7 +66,7 @@ const bandKey = (seed, j) => sha(seed + '|key|' + j).slice(0, 32);
 const bandAir = (seed, j) => sha(seed + '|air|' + j).slice(0, 12);
 
 function args(argv) {
-  const a = { phones: null, bands: null, warm: WARM, secs: SECS, venue: 'load', json: null, worker: false, waveMin: 6_000, waveMax: 14_000, likeMin: 20_000, likeMax: 60_000, clipKb: 0, clipMin: 8_000, clipMax: 20_000 };
+  const a = { phones: null, bands: null, warm: WARM, secs: SECS, venue: 'load', json: null, worker: false, waveMin: 6_000, waveMax: 14_000, likeMin: 20_000, likeMax: 60_000, clipKb: 0, clipMin: 8_000, clipMax: 20_000, whole: false, pocket: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const v = argv[i + 1];
     switch (argv[i]) {
@@ -84,6 +88,8 @@ function args(argv) {
       case '--wave-max': a.waveMax = Number(v); i += 1; break;
       case '--like-min': a.likeMin = Number(v); i += 1; break;
       case '--like-max': a.likeMax = Number(v); i += 1; break;
+      case '--whole': a.whole = true; break;   // as a page from before relay/parts.js: a whole view every time
+      case '--pocket': a.pocket = Number(v); i += 1; break;   // the share of the time a phone is not looked at
       case '--clip-kb': a.clipKb = Number(v); i += 1; break;
       case '--clip-min': a.clipMin = Number(v); i += 1; break;
       case '--clip-max': a.clipMax = Number(v); i += 1; break;
@@ -133,7 +139,7 @@ if (A.worker) {
   // when it changed, so one skipped then may be the only one that carries it.
   function phone(i) {
     const me = randomBytes(16).toString('hex');
-    const p = { ws: null, view: null, lastParse: 0, lastViewAt: 0, retries: 0, pending: new Map(), timers: [], hookApi: null };
+    const p = { ws: null, view: null, lastParse: 0, lastViewAt: 0, retries: 0, pending: new Map(), timers: [], hookApi: null, away: false };
     const send = (m) => { if (p.ws?.readyState === 1) p.ws.send(JSON.stringify(m)); };
     const sendWave = (handle) => {
       send({ t: 'wave', handle });
@@ -157,7 +163,7 @@ if (A.worker) {
     const steady = () => {
       const wave = () => {
         if (stopping) return;
-        const near = p.view?.near ?? [];
+        const near = p.away ? [] : p.view?.near ?? [];   // nobody waves from a pocket
         if (near.length) sendWave(near[randomInt(near.length)].handle);
         p.timers.push(setTimeout(wave, randomInt(A.waveMin, A.waveMax)));
       };
@@ -182,6 +188,19 @@ if (A.worker) {
         p.timers.push(setTimeout(clip, randomInt(A.clipMin, A.clipMax)));
       };
       p.timers.push(setInterval(() => send({ t: 'ping' }), 2_000));
+      // Looked at for 8-20 s at a time, and away for as long as makes --pocket's share of the night.
+      if (A.pocket > 0) {
+        const turn = () => {
+          if (stopping) return;
+          p.away = !p.away;
+          send({ t: 'seen', on: !p.away });
+          p.lastViewAt = 0;   // the wait in a pocket is not a gap between two views
+          const look = randomInt(8_000, 20_000);
+          p.timers.push(setTimeout(turn, p.away ? look * (A.pocket / (1 - A.pocket)) : look));
+        };
+        p.away = Math.random() >= A.pocket;   // turned over at once, so the share is there from the start
+        turn();
+      }
       p.timers.push(setTimeout(wave, randomInt(1_000, 8_000)));
       p.timers.push(setTimeout(like, randomInt(5_000, 25_000)));
       if (A.clipKb > 0) p.timers.push(setTimeout(clip, randomInt(Math.floor(A.clipMin / 2), A.clipMin + 1)));
@@ -190,17 +209,33 @@ if (A.worker) {
     const open = () => {
       p.ws = connect();
       p.ws.once('open', () => {
-        send({ t: 'join', venue: A.venue, me });
+        p.view = null;
+        send({ t: 'join', venue: A.venue, me, ...(A.whole ? {} : { parts: true }) });
+        if (A.pocket > 0) send({ t: 'seen', on: !p.away });   // said again with every join, as the app does
         send({ t: 'profile', name: 'load ' + i, contact: 'load-' + i + '@example.test' });
         send({ t: 'arm', intent: Math.random() < 0.8 ? 'hi' : null });
         if (Math.random() < 0.9) send({ t: 'pick', track: 'Load Track ' + (i % 97) });
       });
       p.ws.on('message', (data) => {
         const at = Date.now();
-        if (data.slice(0, 12).toString().startsWith('{"t":"view"')) {
+        const head = data.slice(0, 12).toString();
+        if (head.startsWith('{"t":"part"')) {
+          // Every part is put together, as the app does: the next one builds on it.
           if (measuring) {
             stats.views += 1; stats.bytes += data.length;
-            if (p.lastViewAt) { const g = at - p.lastViewAt; stats.gaps[bucket(g)] += 1; stats.gapSum += g; }
+            if (p.lastViewAt && !p.away) { const g = at - p.lastViewAt; stats.gaps[bucket(g)] += 1; stats.gapSum += g; }
+          }
+          p.lastViewAt = at;
+          p.view = withPart(p.view, JSON.parse(String(data)));
+          if (!p.view) { stats.errors += 1; p.ws.terminate(); return; }
+          if (p.hookApi?.onView) p.hookApi.onView(p.view);
+          read(p.view);
+          return;
+        }
+        if (head.startsWith('{"t":"view"')) {
+          if (measuring) {
+            stats.views += 1; stats.bytes += data.length;
+            if (p.lastViewAt && !p.away) { const g = at - p.lastViewAt; stats.gaps[bucket(g)] += 1; stats.gapSum += g; }
           }
           p.lastViewAt = at;
           if (p.view === null || at - p.lastParse >= 500 || p.pending.size || p.hookApi?.hungry()) {
@@ -346,6 +381,11 @@ if (A.worker) {
     process.exit(2);
   }
 
+  if (!(A.pocket >= 0 && A.pocket <= 0.95)) {
+    console.error('--pocket takes a share of the time from 0 (always looked at) to 0.95');
+    process.exit(2);
+  }
+
   // --cgroup-mem runs the relay in a Linux cgroup in WSL, held to a small machine's memory (scripts/cgroup-host.mjs). The
   // phones stay on Windows. --cgroup-cpu and --wsl-distro only mean something beside it, so they alone are a mistake.
   let cgroup = null;
@@ -473,7 +513,7 @@ if (A.worker) {
         '--warm', String(A.warm), '--secs', String(A.secs), '--ramp', String(rampMsStage),
         '--wave-min', String(A.waveMin), '--wave-max', String(A.waveMax),
         '--like-min', String(A.likeMin), '--like-max', String(A.likeMax),
-        '--clip-kb', String(A.clipKb), '--clip-min', String(A.clipMin), '--clip-max', String(A.clipMax),
+        ...(A.whole ? ['--whole'] : []), '--pocket', String(A.pocket), '--clip-kb', String(A.clipKb), '--clip-min', String(A.clipMin), '--clip-max', String(A.clipMax),
       ], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
       // The worker's stats are cumulative, so only its final message counts;
       // the mid-run ticks are there to watch, not to add up.
@@ -503,6 +543,7 @@ if (A.worker) {
       await new Promise((done) => { const t = setTimeout(() => { relay.kill('SIGKILL'); done(); }, 6_000); relay.on('exit', () => { clearTimeout(t); done(); }); });
     }
     try { unlinkSync(nightFile); } catch { /* already gone */ }
+    rmSync(nightFile.replace(/\.json$/, '') + '-clips', { recursive: true, force: true });   // and the folder of clips the relay keeps beside it
 
     // The last two thirds of the samples only: the ramp's connecting is not the steady state.
     const steady = sampler.samples.slice(Math.floor(sampler.samples.length / 3));
@@ -531,7 +572,7 @@ if (A.worker) {
       gapMeanMs: gapTotal ? Math.round(agg.gapSum / gapTotal) : null,
       gapP95Ms: gapP95,
       waveLatMeanMs: agg.waveLatN ? Math.round(agg.waveLatSum / agg.waveLatN) : null,
-      waves: agg.waves, likes: agg.likes, pairs: agg.pairs, heard: agg.heard, clips: agg.clips, clipKb: A.clipKb,
+      waves: agg.waves, likes: agg.likes, pairs: agg.pairs, heard: agg.heard, clips: agg.clips, clipKb: A.clipKb, pocket: A.pocket,
       drops: agg.drops, errors: agg.errors, relayExit: kernel ? kernel.exitCode : relayExit,
       cgroup: kernel ? { memory: cgroup.memory, cpu: cgroup.cpuName, ...kernel } : null,
       kbpsPerPhone: +(agg.bytes * 8 / 1024 / (P * secs)).toFixed(1),

@@ -6,7 +6,6 @@ import { WAVED_LINE } from '../lib/waved.js';
 import { Back, Icon, More, Pill, TellWhen, useNarrow } from '../ui.jsx';
 import { BandFace } from './Band.jsx';
 import { ShowFor } from './Home.jsx';
-import { someone } from '../copy.js';
 
 /** S4 — the phone is the light. Blue means hello. */
 export function Beacon({ count, dim, onStop, until, onShowFor }) {

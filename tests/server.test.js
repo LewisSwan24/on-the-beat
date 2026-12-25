@@ -1262,17 +1262,39 @@ test('the poster: its page at /poster and /poster/<venue>, under the app policy;
     assert.equal(res.headers.get('x-frame-options'), 'DENY', path);
   }
   const at = async (v) => fetch(url('/api/poster?v=' + encodeURIComponent(v)));
+  // How many play there: nobody, a few, or a number from five up. On a wall, a smaller number would point at people. (Tests
+  // before this one may have left some of theirs in the room, so the count starts wherever it is.)
+  const count = ({ here, few }) => {
+    if (few) { assert.equal(here, undefined, 'a few, with no number'); return 'few'; }
+    assert.ok(here === 0 || here >= 5, 'said as a number: ' + here);
+    return here;
+  };
   const before = await (await at('test-night-zara-larsson')).json();
+  count(before);
+  delete before.few;
   assert.deepEqual({ ...before, here: undefined }, {
     id: 'test-night-zara-larsson', act: 'ZARA LARSSON', venue: 'ON THE BEAT test night',
     doors: '19:00', support: '19:45', break: '20:30', headline: '20:45', end: '22:30', here: undefined,
-  }, 'the venue and its times, and nothing else: no setlist, no spots, no quiz');
+    cards: ['hi', 'song', 'dance', 'guess'],
+  }, 'the venue, its times and the cards open there, and nothing else: no setlist, no spots, no quiz');
   const ana = await phone('test-night-zara-larsson');
   const ben = await phone('test-night-zara-larsson');
-  assert.equal((await (await at('test-night-zara-larsson')).json()).here, before.here + 2, 'two more playing there tonight');
+  const said = [];
+  const more = [];
+  for (let i = 0; i < 4; i += 1) {
+    said.push(count(await (await at('test-night-zara-larsson')).json()));
+    more.push(await phone('test-night-zara-larsson'));
+  }
+  assert.ok(said[0] === 'few' || said[0] >= 5, 'two are not said as two');
+  const five = count(await (await at('test-night-zara-larsson')).json());
+  assert.equal(five, said[3] === 'few' ? 6 : said[3] + 1, 'from five up, everybody is counted');
+  more.forEach((x) => close(x));
   // A show listed with no times yet: none are made up for it.
-  assert.deepEqual({ ...(await (await at('suncorp-stadium-bruno-mars')).json()), here: undefined },
-    { id: 'suncorp-stadium-bruno-mars', act: 'BRUNO MARS', venue: 'Suncorp Stadium, Brisbane', here: undefined });
+  const other = await (await at('suncorp-stadium-bruno-mars')).json();
+  count(other);
+  delete other.few;
+  assert.deepEqual({ ...other, here: undefined },
+    { id: 'suncorp-stadium-bruno-mars', act: 'BRUNO MARS', venue: 'Suncorp Stadium, Brisbane', here: undefined, cards: ['hi', 'song', 'dance', 'guess'] });
   assert.equal((await at('no-such-venue')).status, 404);
   assert.equal((await fetch(url('/api/poster'))).status, 404);
   assert.equal((await at('suncorp-stadium-bruno-mars')).headers.get('cache-control'), 'no-cache');

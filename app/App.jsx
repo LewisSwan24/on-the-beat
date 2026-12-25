@@ -7,7 +7,7 @@ import { INFO_TOPICS, WAIT_LEVELS, WAIT_PLACES, waitsNow } from '../relay/venue-
 import { ABOUT, ASK, BACK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, HANDED, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, QUIET_SET, PAUSED, REPORT, REPORTS, SEEN, SETTINGS, START, TELL, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
-import { setHush, battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
+import { holdScreen, setHush, battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
 import { FOLLOW_SAY, follow, intentFor, nextSeq, tapMessage } from './lib/follow.js';
 import { restoreTaps } from './lib/guide.js';
 import { lastKnownMeeting, matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './lib/found.js';
