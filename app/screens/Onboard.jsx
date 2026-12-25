@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PROMISES, WHERE } from '../copy.js';
+import { LANGS, langTag } from '../i18n/index.js';
 import { timesLine } from '../lib/phase.js';
 import { byPlace, distanceLabel } from '../lib/where.js';
 import { Back, Cta, Ghost, Icon } from '../ui.jsx';
@@ -23,13 +24,18 @@ export function Splash({ onNext }) {
 }
 
 /** S1 — the four promises, before anything else. */
-export function Promises({ name, onIn, onHow }) {
+export function Promises({ name, onIn, onHow, lang, onLang }) {
   // The first name rides on the same page, so the way in is one page, not two.
   const [v, setV] = useState(name || '');
   const ok = v.trim().length > 0;
   return (
     <form className="scr tall" onSubmit={(e) => { e.preventDefault(); if (ok) onIn(v.trim()); }}>
-      <div className="label" style={{ marginBottom: 12 }}>before we start</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <span className="label">before we start</span>
+        <span className="langs" role="group" aria-label="Language">
+          {LANGS.map(([id, label]) => <button key={id} type="button" translate="no" lang={langTag(id)} aria-pressed={lang === id} onClick={() => onLang(id)}>{label}</button>)}
+        </span>
+      </div>
       <h1 className="h1" style={{ marginBottom: 26 }}>Four promises, then we're in.</h1>
       <div className="promises">
         {PROMISES.map((p) => (

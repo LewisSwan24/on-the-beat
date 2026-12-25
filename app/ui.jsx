@@ -123,7 +123,7 @@ export function HelpLine({ help, onHelp, onOver }) {
 export const Pill = ({ track, artist, hue = 'song' }) => (
   <span className="pill">
     <Icon name="music_note" size={14} color={`var(--${hue})`} />
-    <span className="t">{track}</span>
+    <span className="t" translate="no">{track}</span>
     {artist ? <span className="a">{artist}</span> : null}
   </span>
 );

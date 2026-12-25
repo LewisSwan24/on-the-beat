@@ -4,7 +4,7 @@ import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
 import { BAND_OFF, BLOCKED, CHECKIN, FINISH, GUIDE, HELP, HOW, HUE, JOIN, KEEPS, LEAVE, MEET, CLIP_LATER, PASSED, UNCLIP, LOW, PROMISES, REPORT, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
-import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
+import { battery, locate, locationGranted, toBase64 } from './lib/device.js';
 import { FOLLOW_SAY, follow, intentFor, nextSeq, tapMessage } from './lib/follow.js';
 import { restoreTaps } from './lib/guide.js';
 import { matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './lib/found.js';
@@ -34,6 +34,7 @@ import { Finish, Leaving, Match, Mate, Quiet, Thanks, Tonight } from './screens/
 import { Cta, Others, Sheet } from './ui.jsx';
 import { talkFor, wroteToMe } from './lib/talk.js';
 import { firstScreen } from './lib/onboard.js';
+import { applyLooks } from './lib/looks.js';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
 
@@ -141,6 +142,8 @@ function HelpForm({ again, low: was = false, onSend }) {
 
 export default function App() {
   const [s, update] = useStore();
+  // Before anything below is drawn: the words of this draw are looked up in the language it sets.
+  useMemo(() => applyLooks(s.looks), [s.looks]);
   const night = store.tonight(s);
   const listed = night?.show || null;
 
@@ -322,6 +325,7 @@ export default function App() {
     const seq = st.seq ?? 0;
     n.keep('sound', { t: 'sound', on: s.bandSound });
     n.keep('beat', { t: 'beat', on: s.bandBeat });
+    n.keep('tongues', { t: 'tongues', list: s.tongues });
     n.keep('helpLow', { t: 'helpLow', on: s.helpLow });
     n.keep('noArea', { t: 'noArea', on: s.noArea });
     n.keep('staffed', { t: 'staffed', on: s.staffed });

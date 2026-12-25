@@ -263,8 +263,8 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
           </div>
         ) : null}
 
-        <button type="button" className="qrow" style={{ marginTop: 18, marginBottom: 20 }} onClick={onName}>
-          <span>Matches call you <span style={{ color: '#fff' }}>{name || '—'}</span></span>
+        <button type="button" className="qrow" style={{ marginTop: 18 }} onClick={onName}>
+          <span>Matches call you <span translate="no" style={{ color: '#fff' }}>{name || '—'}</span></span>
           <span className="micro">CHANGE</span>
         </button>
       </div>

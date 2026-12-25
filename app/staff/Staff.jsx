@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectStaff } from './line.js';
 import { REFUSED, callOf, calledOff, freshIds, kindLine, openCards, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
 import { NOTICE_TAG, NOTIFY_WORDS, fromB64u, sameKey, startState } from './notify.js';
+import { LANGS, langTag, setLang } from '../i18n/index.js';
 import { fiveOf, inOrder, shiftFrom } from '../lib/venue.js';
 import { CARDS } from '../../relay/cards.js';
 import { TIME_NAMES } from '../lib/phase.js';

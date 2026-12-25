@@ -5,6 +5,7 @@
 // A night gets its own random id, so a person is not the same stranger to the
 // relay two nights running.
 
+import { looksOf } from './looks.js';
 import { nightOf } from './phase.js';
 
 const KEY = 'otb:v1';
@@ -20,6 +21,8 @@ export function load() {
     name: typeof s.name === 'string' ? s.name : '',
     contact: typeof s.contact === 'string' ? s.contact : '',
     promisesSeen: !!s.promisesSeen,
+    startSeen: !!s.startSeen,           // shown the four ways to begin, once
+    looks: looksOf(s.looks),            // language, text size and the rest: this phone's own, kept for good
     bandSound: s.bandSound !== false,   // the wristband's sound switch: the person's own, on unless kept off
     bandBeat: s.bandBeat !== false,     // its beat switch, the same way
     guideSeen: s.guideSeen === true,   // the wristband guide's practice, once run or put off: kept for good

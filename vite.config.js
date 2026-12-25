@@ -12,7 +12,9 @@ const page = (name) => fileURLToPath(new URL('./app/' + name, import.meta.url));
 
 export default defineConfig({
   root: 'app',
-  plugins: [react()],
+  // Each element's words are looked up in the phone's language as it is made (app/i18n/index.js).
+  plugins: [react({ jsxImportSource: 'otb-words' })],
+  resolve: { alias: { 'otb-words': page('i18n') } },
   build: {
     outDir: '../dist',
     emptyOutDir: true,

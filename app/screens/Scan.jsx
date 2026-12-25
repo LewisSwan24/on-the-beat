@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { buzz } from '../lib/device.js';
 import { codeFrom } from '../lib/pairing.js';
 import { Back, Ghost } from '../ui.jsx';
 

@@ -45,7 +45,7 @@ function Opener({ opener }) {
       <Icon name="queue_music" size={19} color="var(--song)" />
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <span className="micro" style={{ color: 'var(--song)' }}>the opener was</span>
-        <span className="h2">{opener.track}</span>
+        <span className="h2" translate="no">{opener.track}</span>
         <span className="small">
           {opener.line ? <span style={{ color: opener.called ? 'var(--ok)' : undefined }}>{opener.line} </span> : null}
           {opener.crowd}
@@ -78,7 +78,7 @@ export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
           <Icon name="music_note" size={19} color="var(--song)" />
           <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span className="micro" style={{ color: 'var(--song)' }}>your pick</span>
-            <span className="h2">{pick}</span>
+            <span className="h2" translate="no">{pick}</span>
           </span>
           <button type="button" className="btn-s" style={{ padding: '0 14px', '--f': 'var(--text-2)' }} onClick={onChange}>CHANGE</button>
         </div>

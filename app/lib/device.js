@@ -29,9 +29,17 @@ export async function battery() {
   }
 }
 
-export const buzz = (pattern) => { try { navigator.vibrate?.(pattern); } catch { /* no motor */ } };
+// The person's own switches for the two below (app/lib/looks.js), over whatever the phone itself is set to.
+let buzzOn = true;
+let stillOn = false;
+export const setBuzz = (on) => { buzzOn = on; };
+export const setStill = (on) => { stillOn = on; };
 
-export const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// While the headline plays, for someone who asked for that: only what they asked the venue's team for gets through.
+let hushOn = false;
+export const setHush = (on) => { hushOn = on; };
+
+export const reducedMotion = () => stillOn || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * The first recording format this browser can make, H.264 in MP4 first: every phone plays it, where an iPhone may not

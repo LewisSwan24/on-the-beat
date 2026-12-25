@@ -2,7 +2,11 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { Guard } from './Guard.jsx';
 import { BandStandIn } from './screens/Band.jsx';
+import { setLang } from './i18n/index.js';
 import './styles.css';
+
+// The phone's own language until the person's choice is read (App.jsx).
+setLang();
 
 // /band is the wristband's stand-in; everything else is the phone.
 const Root = location.pathname.startsWith('/band') ? BandStandIn : App;

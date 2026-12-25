@@ -768,6 +768,14 @@ export function createRoom({
     return true;
   }
 
+  /** Which languages someone speaks or signs, for the people they matched with. */
+  function setTongues(id, list) {
+    if (!people.has(id)) return false;
+    const next = tonguesOf(list);
+    if (next.length) tongues.set(id, next); else tongues.delete(id);
+    return true;
+  }
+
   /** Someone would rather no guest is shown which area they are in, or takes that back. The team they ask for help still is. */
   function setNoArea(id, on) {
     if (!people.has(id) || noArea.has(id) === on) return false;

@@ -22,7 +22,7 @@ export function Talk({ talk, hue, onSend }) {
           {talk.notes.map((n) => (
             <li key={n.at + n.text} className={n.mine ? 'mine' : ''}>
               <span className="micro">{n.mine ? TALK.you : n.name} · {hhmm(n.at)}</span>
-              <span className="body">{n.text}</span>
+              <span className="body" translate={TALK.ready.includes(n.text) ? undefined : 'no'}>{n.text}</span>
             </li>
           ))}
         </ol>

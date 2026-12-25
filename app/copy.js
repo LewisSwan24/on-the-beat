@@ -193,6 +193,14 @@ export const TALK = {
   holdUpSub: 'tap anywhere to put it down',
 };
 
+/** The languages somebody speaks or signs (relay/ways.js TONGUES), by their own names. */
+export const TONGUE = {
+  title: 'Languages you speak or sign',
+  sub: 'up to four.',
+  theirs: (name) => name + ' speaks or signs:',
+  both: 'you both do',
+};
+
 /** A list too long to read: some of it at a time. */
 export const OTHERS = { line: (n, of) => 'showing ' + n + ' of ' + of + ' here', next: 'SHOW OTHERS' };
 

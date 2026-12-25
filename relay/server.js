@@ -1559,6 +1559,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'admit': room.admit(me, String(m.join ?? ''), String(m.say ?? '')); break;
       case 'moveSay': room.answerMove(me, String(m.match ?? ''), String(m.ask ?? ''), m.yes === true); break;
       case 'others': room.others(me, String(m.list ?? '')); break;
+      case 'tongues': room.setTongues(me, m.list); break;
       case 'helpLow': room.setHelpLow(me, m.on); break;
       case 'noArea': if (typeof m.on === 'boolean') room.setNoArea(me, m.on); break;
       case 'passed': room.setPassed(me, m.list); break;
