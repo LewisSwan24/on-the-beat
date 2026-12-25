@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
-import { BAND_OFF, BLOCKED, CHECKIN, FINISH, GUIDE, HELP, HOW, HUE, JOIN, KEEPS, LEAVE, MEET, CLIP_LATER, PASSED, UNCLIP, LOW, PROMISES, REPORT, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere } from './copy.js';
+import { BAND_OFF, BLOCKED, CHECKIN, FINISH, GUIDE, HELP, HOW, HUE, JOIN, KEEPS, LEAVE, MEET, CLIP_LATER, PASSED, UNCLIP, LOW, MENU, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
-import { battery, locate, locationGranted, toBase64 } from './lib/device.js';
+import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
 import { FOLLOW_SAY, follow, intentFor, nextSeq, tapMessage } from './lib/follow.js';
 import { restoreTaps } from './lib/guide.js';
 import { matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './lib/found.js';
 import { connect } from './lib/net.js';
 import { openerArrived, openerNews } from './lib/opener.js';
 import { noticeArrived, showWith, timesArrived } from './lib/venue.js';
-import { TIME_NAMES, nightProgress, phaseLine, phaseOf } from './lib/phase.js';
+import { TIME_NAMES, hhmm, nightProgress, phaseLine, phaseOf } from './lib/phase.js';
+import { hushAloud, sayAloud } from './lib/aloud.js';
 import { keptWithout, passOn, withoutBlocked, withoutPassed } from './lib/passed.js';
 import { refusalWords } from './lib/refusals.js';
 import { roomOf } from './lib/typed.js';
@@ -31,10 +32,13 @@ import { Quiz, Teams } from './screens/Guess.jsx';
 import { PHOTO_MAX } from './lib/pose.js';
 import { Camera, Floor } from './screens/Dance.jsx';
 import { Finish, Leaving, Match, Mate, Quiet, Thanks, Tonight } from './screens/Met.jsx';
-import { Cta, Others, Sheet } from './ui.jsx';
+import { Cta, Others, Sheet, focusHead } from './ui.jsx';
 import { talkFor, wroteToMe } from './lib/talk.js';
 import { firstScreen } from './lib/onboard.js';
 import { applyLooks } from './lib/looks.js';
+import { langNow, tr } from './i18n/index.js';
+import { Reports } from './screens/Reports.jsx';
+import { Menu } from './screens/Menu.jsx';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
 
@@ -144,6 +148,19 @@ export default function App() {
   const [s, update] = useStore();
   // Before anything below is drawn: the words of this draw are looked up in the language it sets.
   useMemo(() => applyLooks(s.looks), [s.looks]);
+  // News said aloud, for whoever asked for that: only while the app is on the screen, and not while things are to be quiet,
+  // unless it cannot wait.
+  const aloudNow = useRef({ on: false, quiet: false });
+  const speakOut = useCallback((text, { urgent = false } = {}) => {
+    const { on, quiet } = aloudNow.current;
+    if (on && (urgent || !quiet) && document.visibilityState === 'visible') sayAloud(tr(text), langNow());
+  }, []);
+  const setLooks = useCallback((patch) => {
+    // Said from the tap itself: some phones let a page speak only once a tap has made it.
+    if (patch.speak) sayAloud(tr(SETTINGS.speakOn), langNow());
+    if (patch.speak === false) hushAloud();
+    update((prev) => ({ ...prev, looks: { ...prev.looks, ...patch } }));
+  }, [update]);
   const night = store.tonight(s);
   const listed = night?.show || null;
 
@@ -195,6 +212,15 @@ export default function App() {
   });
   const net = useRef(null);
   const stageRef = useRef(null);
+  // Which screen is drawn, and the one that was: a new one is read from its heading.
+  const shownNow = useRef('');
+  const shownWas = useRef('');
+  useEffect(() => {
+    if (shownWas.current === shownNow.current) return;
+    const first = !shownWas.current;
+    shownWas.current = shownNow.current;
+    if (!first) focusHead(stageRef.current);
+  });
   const toastTimer = useRef(null);
 
   const invisible = !!night?.state?.invisible;
@@ -329,6 +355,7 @@ export default function App() {
     n.keep('helpLow', { t: 'helpLow', on: s.helpLow });
     n.keep('noArea', { t: 'noArea', on: s.noArea });
     n.keep('staffed', { t: 'staffed', on: s.staffed });
+    n.keep('calm', { t: 'calm', on: s.bandCalm });
     n.keep('profile', { t: 'profile', name: s.name, contact: s.contact });
     n.keep('invisible', { t: 'invisible', on: !!st.invisible, seq });
     n.keep('arm', { t: 'arm', intent: st.armed ?? null, seq });
@@ -459,8 +486,11 @@ export default function App() {
     seen.current = known;
     update((prev) => view.matches.reduce((acc, m) => store.noteMatch(acc, m), prev));
     if (!fresh.length) return;
-    buzz([70, 50, 70]);
-    if (screen === 'camera') { say('you both said yes — it’s on Tonight.'); return; }
+    buzz('match');
+    if (screen !== 'camera') {
+      const m = fresh[0];
+      speakOut(m.meetAt > Date.now() ? SETTINGS.speakLater(matchName(m), hhmm(m.meetAt)) : SETTINGS.speakMatch(matchName(m), spotShort(m.spot), m.number));
+    }
     setMatchId(fresh[0].id);
     setSheet(null);
     setStack((st) => [...st, screen].slice(-12));
@@ -480,7 +510,7 @@ export default function App() {
     for (const r of fresh) known.add(r.handle);
     update((prev) => store.noteWaves(prev, fresh.map((r) => r.handle)));
     if (buzzes(fresh, view)) {
-      buzz([90]);
+      buzz('wave');
       // A buzz alone is easy to miss in a loud room: say it, and where to look, unless WHO'S NEAR is already open.
       if (screen !== 'near') say(WAVE_SAY, { label: "SEE WHO'S NEAR", fg: 'var(--hi)', onTap: () => go('near') });
     }
@@ -517,7 +547,7 @@ export default function App() {
     setNightState(step.patch);
     update((prev) => store.addEvent(prev, 'notice', step.event, view.notice.at));
     say(step.say);
-    buzz([60, 80, 60]);
+    buzz('news');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.notice?.at, !!view.me, night?.me]);
   useEffect(() => {
@@ -551,7 +581,7 @@ export default function App() {
     const fresh = newlyFound(view, known);
     if (!fresh.length) return;
     for (const m of fresh) known.add(m.id);
-    if (buzzes(fresh, view)) buzz([70, 50, 70, 50, 70]);
+    if (buzzes(fresh, view)) buzz('found');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
   useEffect(() => { foundSeen.current = null; }, [night?.me]);
@@ -1079,6 +1109,35 @@ export default function App() {
     ],
   });
 
+  // The menu: everything that is not a card. What each row needs to be there decides whether it is.
+  const to = (screen_) => () => go(screen_);
+  const menuGroups = () => [
+    { id: 'tonight', rows: [
+      { icon: 'touch_app', label: START.again, sub: START.againSub, onTap: to('start') },
+      { icon: 'favorite', label: DUO.title, sub: DUO.sub, onTap: to('duo') },
+      { icon: 'groups', label: INVITE.title, sub: INVITE.sub, onTap: to('invite') },
+      { icon: 'graphic_eq', label: BIG.title, sub: BIG.sub, onTap: to('words') },
+      recent.length && { icon: 'history', label: RECENT.title, sub: RECENT.sub, onTap: to('recent') },
+      hasTimes(show) && { icon: 'queue_music', label: BY_CLOCK.title, sub: BY_CLOCK.sub, onTap: timesSheet },
+      { icon: 'logout', label: GOBY.title, sub: night?.state?.goBy > Date.now() ? GOBY.stands(hhmm(night.state.goBy)) : GOBY.sub, onTap: goBySheet },
+    ].filter(Boolean) },
+    { id: 'venue', rows: [
+      (info.length || earlier.length || waits.length || handed.length) && { icon: 'search', label: INFO.title, sub: INFO.sub, onTap: infoSheet },
+      team && { icon: 'badge', label: ASK.title, sub: ASK.menu, onTap: askSheet },
+      (view.reported?.length || night?.state?.blocked?.length || passed?.length) && { icon: 'flag', label: REPORTS.title, sub: REPORTS.sub, onTap: to('reports') },
+      team && { icon: 'report', label: MENU.other, sub: MENU.otherSub, onTap: () => report(null) },
+    ].filter(Boolean) },
+    { id: 'you', rows: [
+      { icon: 'visibility_lock', label: SEEN.title, sub: SEEN.sub, onTap: to('seen') },
+      { icon: 'badge', label: ABOUT.title, sub: ABOUT.sub, onTap: to('about') },
+      { icon: 'groups', label: MEETING.title, sub: MEETING.menu, onTap: to('howmeet') },
+      { icon: 'tune', label: SETTINGS.title, sub: MENU.settings, onTap: to('settings') },
+      installWay() && { icon: 'smartphone', label: INSTALL.title, sub: INSTALL.sub, onTap: installSheet },
+      { icon: 'watch', label: GUIDE.page.how, onTap: to('band-guide') },
+      { icon: 'location_off', label: MENU.how, sub: MENU.howSub, onTap: howSheet },
+    ].filter(Boolean) },
+  ];
+
   const unpair = () => {
     net.current?.send({ t: 'unpair' });
     net.current?.forget('pair');
@@ -1382,7 +1441,12 @@ export default function App() {
   let body = null;
   switch (screen) {
     case 'splash': body = <Splash onNext={afterSplash} />; break;
-    case 'promises': body = <Promises name={s.name} onIn={(name) => { update((p) => ({ ...p, promisesSeen: true, name })); justIn.current = true; setScreen('venue'); }} onHow={howSheet} />; break;
+    case 'promises': body = <Promises name={s.name} onIn={(name) => { update((p) => ({ ...p, promisesSeen: true, name })); justIn.current = true; setScreen('venue'); }} onHow={howSheet}
+      lang={langNow()} onLang={(lang) => setLooks({ lang })} />; break;
+    case 'menu': body = <Menu groups={menuGroups()} onBack={back} help={inRoom ? { label: HELP.row, sub: team ? HELP.rowSub : REPORT.noTeamSub, onTap: helpSheet } : null} />; break;
+    case 'reports':
+      body = <Reports list={view.reported ?? []} blocked={inRoom ? night?.state?.blocked ?? [] : []} onUndo={unblock} passed={inRoom ? passed ?? [] : []} onUnpass={unpass} onBack={back} onAsk={team ? askSheet : null} onMore={(id, text) => { net.current?.send({ t: 'reportMore', id, text }); did(REPORTS.added); }} />;
+      break;
     case 'venue':
       body = <Venue shows={shows || []} loading={shows === null} chosen={night && !night.left && !nearbyAsked ? show : null} onChoose={chooseShow}
         onBack={night?.show && !night.left && s.name ? () => setScreen('home') : null}
@@ -1407,7 +1471,7 @@ export default function App() {
       body = <Home show={show} phase={phase} progress={show ? nightProgress(show, now) : null} line={line} armed={invisible ? null : armed} open={view.cards} resting={view.resting} onRest={say} ci={ci} setCi={setCi}
         notice={notice} onHideNotice={() => setNightState({ noticeHidden: notice.at })}
         band={bandShown} onBand={() => (paired ? bandSheet() : go('pair'))}
-        onArm={(id) => (id === 'finish' ? go('finish') : arm(armed === id ? null : id))} onOpen={(id) => go(cardOf(id).open)} onHow={howSheet} dot={waveDot ? 'hi' : null}
+        onArm={(id) => (id === 'finish' ? go('finish') : arm(armed === id ? null : id))} onOpen={(id) => go(cardOf(id).open)} onHow={() => go('menu')} dot={waveDot ? 'hi' : null}
         focus={focusCard} onFocused={() => setFocusCard(null)}
         away={away} onNearby={() => { setNearbyAsked(true); go('venue'); }} onHere={() => { setNightState({ hereOk: show.room }); setAway(null); }} onCard={cardSheet} />;
       break;

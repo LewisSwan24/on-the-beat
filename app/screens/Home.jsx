@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FINISH_CARD, HUE, WHERE, deck as deckOf, hueVars } from '../copy.js';
+import { FINISH_CARD, HUE, MENU, WHERE, deck as deckOf, hueVars } from '../copy.js';
 import { DEFAULT_TIMES, PHASES, hhmm, whereLine } from '../lib/phase.js';
 import { wrongLine } from '../lib/where.js';
 import { Icon } from '../ui.jsx';
@@ -90,7 +90,7 @@ export function Home({ show, phase, progress, line, armed, open, resting, onRest
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target.closest?.('input, textarea, .sheet-wrap')) return;   // typed in, or on a sheet above the cards
       if (e.key === 'ArrowRight') { e.preventDefault(); setCi(Math.min(list.length - 1, ci + 1)); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); setCi(Math.max(0, ci - 1)); }
     };
@@ -139,7 +139,7 @@ export function Home({ show, phase, progress, line, armed, open, resting, onRest
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px 0' }}>
-        <span className="h1">ON THE BEAT!</span>
+        <h1 className="h1">ON THE BEAT!</h1>
         <span style={{ display: 'flex', alignItems: 'center', marginRight: -10 }}>
           <button type="button" className="bandchip" onClick={onBand}
             aria-label={band ? ['Your wristband', bandLine(band)].filter(Boolean).join(', ') : 'Pair a wristband'}>
@@ -149,12 +149,35 @@ export function Home({ show, phase, progress, line, armed, open, resting, onRest
                 : band.battery != null ? <span className="tnum">{band.battery}%</span> : null}</>
               : <span style={{ color: 'var(--text-3)' }}>pair</span>}
           </button>
-          <button type="button" className="icon-btn" style={{ borderRadius: 14 }} onClick={onHow} aria-label="How this works">
-            <Icon name="shield" size={22} />
+          <button type="button" className="icon-btn" style={{ borderRadius: 14 }} onClick={onHow} aria-label={MENU.title}>
+            <Icon name="more_horiz" size={24} />
           </button>
         </span>
       </div>
 
+      {asList ? (
+        <div className="cardlist">
+          {list.map((c) => {
+            const on = armed === c.id;
+            return (
+              <div key={c.id} className={'cardrow' + (on ? ' armed' : '') + (c.resting ? ' resting' : '')} style={hueVars(c.id)}>
+                <button type="button" className="cardrow-main" aria-pressed={c.resting || c.id === 'finish' ? undefined : on}
+                  onClick={() => (c.resting ? onRest(c.why) : onArm(c.id))}>
+                  {c.icon ? <Icon name={c.icon} size={26} /> : <DanceGlyph />}
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span className="h2">{on ? c.atitle : c.title}</span>
+                    <span className="small">{on ? 'tap again to cancel' : c.resting ? 'tap to see why' : c.id === 'finish' ? 'tap to open' : 'tap to arm'}</span>
+                    {!on && busy?.[c.id] ? <span className="small tnum">{SHOW.busy(busy[c.id])}</span> : null}
+                  </span>
+                  {dot === c.id ? <span className="wavedot" role="img" aria-label="someone waved" /> : null}
+                </button>
+                {on ? <button type="button" className="cardrow-open" aria-label={'Open ' + HUE[c.id].label} onClick={() => onOpen(c.id)}><span aria-hidden="true">›</span></button> : null}
+              </div>
+            );
+          })}
+          {armed && list.some((c) => c.id === armed) ? <ShowFor until={until} onPick={onShowFor} /> : null}
+        </div>
+      ) : <>
       <div ref={deck} className="deck" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className="track" style={{ transform: `translateX(${x}px)`, transition: drag.on ? 'none' : 'transform 260ms 60ms cubic-bezier(.2,.8,.2,1)' }}>
           {list.map((c, i) => {
@@ -193,6 +216,23 @@ export function Home({ show, phase, progress, line, armed, open, resting, onRest
           </button>
         ))}
       </div>
+      {armed && armed === list[ci].id ? <ShowFor until={until} onPick={onShowFor} />
+        : busy?.[list[ci].id] ? <div className="small busy tnum">{SHOW.busy(busy[list[ci].id])}</div> : null}
+      </>}
+    </div>
+  );
+}
+
+/** How long the card stays on: until its person stops it, or a while, after which it puts itself away. */
+export function ShowFor({ until, onPick }) {
+  return (
+    <div className="showfor">
+      <span className="micro" id="showfor">{SHOW.title}</span>
+      <div role="group" aria-labelledby="showfor">
+        <button type="button" className="chip" aria-pressed={!until} onClick={() => onPick(0)}>{SHOW.free}</button>
+        {[15, 30, 60].map((n) => <button key={n} type="button" className="chip" onClick={() => onPick(n)}>{SHOW.mins(n)}</button>)}
+      </div>
+      <span className="small tnum" role="status">{until ? SHOW.until(hhmm(until)) : ''}</span>
     </div>
   );
 }

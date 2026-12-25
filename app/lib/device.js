@@ -1,3 +1,5 @@
+import { BUZZ } from './buzzes.js';
+
 // The phone's own hardware, each piece optional. Every one of these is missing
 // on some phone, and the app works without all of them.
 
@@ -38,6 +40,18 @@ export const setStill = (on) => { stillOn = on; };
 // While the headline plays, for someone who asked for that: only what they asked the venue's team for gets through.
 let hushOn = false;
 export const setHush = (on) => { hushOn = on; };
+
+/** One of BUZZ by its name, or a length in ms. `urgent` goes through the headline's hush. */
+export const buzz = (what, { urgent = false } = {}) => {
+  if (hushOn && !urgent) return;
+  flash();
+  if (!buzzOn) return;
+  try { navigator.vibrate?.(BUZZ[what] ?? what); } catch { /* no motor */ }
+};
+
+/** Feels like this: whatever the switches say, since it was asked for. False where the phone has no motor to ask. */
+export const canBuzz = () => typeof navigator.vibrate === 'function' && navigator.maxTouchPoints > 0;
+export const tryBuzz = (what) => { try { navigator.vibrate(BUZZ[what]); } catch { /* no motor */ } };
 
 export const reducedMotion = () => stillOn || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 

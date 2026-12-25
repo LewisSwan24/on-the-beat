@@ -16,7 +16,7 @@ export function Beacon({ count, dim, onStop }) {
       <div className="halo" />
       <div className="head">
         <span className="label" style={{ color: 'rgba(4,20,24,.78)' }}>show this</span>
-        <span className="h1" style={{ color: '#041418' }}>Blue means hello</span>
+        <h1 className="h1" style={{ color: '#041418' }}>Blue means hello</h1>
       </div>
       <div className="hand" aria-hidden="true"><span className="ms">waving_hand</span></div>
       <div className="panel">
@@ -48,7 +48,7 @@ export function Beacon({ count, dim, onStop }) {
 export function WristBeacon({ count, onStop }) {
   return (
     <div className="scr tall" style={{ alignItems: 'center', textAlign: 'center' }}>
-      <span className="h1">Your wristband is your light.</span>
+      <h1 className="h1">Your wristband is your light.</h1>
       <span className="body muted" style={{ marginTop: 6 }}>Phone away. Blue means hello.</span>
       <div style={{ flex: 1, minHeight: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 0' }}>
         <div className="bandbody" style={{ padding: 8, borderRadius: 16 }}>

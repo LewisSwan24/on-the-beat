@@ -18,7 +18,7 @@
 :root {
   --ink-0: #000000; --ink-1: #08080A; --ink-2: #101014;
   --line: rgba(255,255,255,.14); --line-2: rgba(255,255,255,.07);
-  --text: #FFFFFF; --text-2: #9A99A4; --text-3: #5E5D67;
+  --text: #FFFFFF; --text-2: #9A99A4; --text-3: #7B7A86;
   --hi: #4ED7F1; --hi-g: #0C9DE2; --song: #F2D65E; --song-g: #C79A1E; --dance: #DA8CF2; --dance-g: #A93FD9; --guess: #FF9F4A; --guess-g: #E06A12;
   --ok: #4ADE80; --warn: #FBBF24; --stop: #FF6B6B;
   --fast: 160ms; --base: 260ms; --slow: 380ms; --breathe: 3400ms;
@@ -131,7 +131,7 @@ h1 { margin: 0; font-weight: 400; }
 /* A primary action carries the hue of the thing it does: --c and --g. */
 .cta {
   --c: #fff; --g: transparent;
-  width: 100%; height: 56px; border-radius: 16px; background: var(--ink-2); border: 1.5px solid var(--c);
+  width: 100%; min-height: 56px; border-radius: 16px; background: var(--ink-2); border: 1.5px solid var(--c);
   color: var(--c); font: var(--action); letter-spacing: .08em; display: flex; align-items: center; justify-content: center; gap: 7px;
   /* Words that wrap, on a narrow phone, stay centred and off the border. */
   padding: 0 12px; text-align: center; line-height: 1.2;
@@ -142,10 +142,10 @@ h1 { margin: 0; font-weight: 400; }
 .cta:active:not(:disabled) { transform: scale(.98); }
 .cta:focus-visible { outline: 2px solid var(--c); outline-offset: 3px; }
 .cta:disabled { border-color: var(--line); color: var(--text-3); opacity: .6; box-shadow: none; }
-.ghost { width: 100%; height: 48px; text-align: center; color: var(--text-2); font: var(--body); }
+.ghost { width: 100%; min-height: 48px; text-align: center; color: var(--text-2); font: var(--body); }
 .foot { padding: 18px 0 max(30px, env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
 
-.field { display: flex; align-items: center; gap: 10px; height: 52px; border-radius: 16px; background: var(--ink-2); border: 1px solid var(--line); padding: 0 16px; flex: none; transition: border-color var(--base) var(--ease); }
+.field { display: flex; align-items: center; gap: 10px; min-height: 52px; border-radius: 16px; background: var(--ink-2); border: 1px solid var(--line); padding: 0 16px; flex: none; transition: border-color var(--base) var(--ease); }
 .field input { flex: 1; background: none; border: 0; outline: none; border-radius: 8px; font: var(--body); color: #fff; min-width: 0; }
 .field input::placeholder { color: var(--text-3); }
 .field input:focus-visible { outline: 2px solid var(--c, var(--hi)); outline-offset: 4px; }
@@ -160,7 +160,7 @@ h1 { margin: 0; font-weight: 400; }
 .pill .a { font: var(--body-s); color: var(--text-2); }
 .btn-s {
   --c: var(--line); --f: #fff;
-  flex: none; height: 44px; padding: 0 16px; border-radius: 14px; border: 1.5px solid var(--c); color: var(--f);
+  flex: none; min-height: 44px; padding: 0 16px; border-radius: 14px; border: 1.5px solid var(--c); color: var(--f);
   font: var(--label); letter-spacing: .08em; display: flex; align-items: center; gap: 6px; transition: all var(--base) var(--ease);
 }
 .btn-s:active:not(:disabled) { transform: scale(.97); }
@@ -249,7 +249,7 @@ h1 { margin: 0; font-weight: 400; }
 .notice .icon-btn { width: 40px; height: 40px; flex: none; }
 .notice-text { overflow-wrap: anywhere; }
 /* The wrong-room banner's two answers, and a made room's where line, which opens its card (venue cards spec §2). */
-.away-btn { height: 36px; padding: 0 14px; border: 1.5px solid var(--line-2); border-radius: 999px; color: #fff; font: var(--label); letter-spacing: .08em; }
+.away-btn { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line-2); border-radius: 999px; color: #fff; font: var(--label); letter-spacing: .08em; }
 .where-btn { display: block; padding: 4px 24px 0; text-align: left; color: var(--text-2); }
 .where-btn .add { color: var(--hi); text-decoration: underline; text-underline-offset: 3px; }
 .yours { border: 1.5px solid var(--song); border-radius: 20px; background: var(--ink-2); padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 11px; box-shadow: 0 0 34px -18px var(--song-g); flex: none; }
@@ -258,7 +258,7 @@ h1 { margin: 0; font-weight: 400; }
 
 /* ---------- S6 pick ---------- */
 .tracks { display: flex; flex-wrap: wrap; gap: 8px; }
-.trk { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; height: 44px; background: var(--ink-2); white-space: nowrap; transition: all var(--base) var(--ease); max-width: 100%; }
+.trk { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; min-height: 44px; background: var(--ink-2); white-space: nowrap; transition: all var(--base) var(--ease); max-width: 100%; }
 .trk:hover { border-color: rgba(255,255,255,.3); }
 .trk[aria-pressed="true"] { border-color: var(--song); }
 
@@ -314,12 +314,12 @@ h1 { margin: 0; font-weight: 400; }
 .keeprow { display: flex; align-items: center; gap: 11px; padding: 12px 2px; border-top: 1px solid var(--line-2); width: 100%; }
 
 /* ---------- S13 quiet ---------- */
-.qrow { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 52px; border-top: 1px solid var(--line-2); font: var(--body); color: var(--text-2); }
+.qrow { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--line-2); font: var(--body); color: var(--text-2); }
 .qrow:hover { color: #fff; }
 
 /* ---------- the bar ---------- */
 .bar { flex: none; background: var(--ink-1); border-top: 1px solid var(--line); padding: 12px 16px max(18px, env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 10px; }
-.bar .side { flex: none; width: 62px; height: 56px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); }
+.bar .side { flex: none; width: 62px; min-height: 56px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); }
 .bar .side:hover { color: #fff; }
 .bar .side span:last-child { font: var(--nav); letter-spacing: .07em; }
 .bar .cta { flex: 1; min-width: 0; box-shadow: 0 0 28px -14px var(--g); }
@@ -378,7 +378,7 @@ h1 { margin: 0; font-weight: 400; }
 .operator { margin-top: 22px; max-width: 320px; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
 
 /* S2b's second way in, and S2c: the camera, and where to hold the code. */
-.pairscan { margin-top: 26px; height: 52px; justify-content: center; }
+.pairscan { margin-top: 26px; min-height: 52px; justify-content: center; }
 .viewfinder { position: relative; align-self: center; width: min(100%, 46vh); aspect-ratio: 1; margin-top: 22px; border-radius: 24px; overflow: hidden; background: var(--ink-1); border: 1px solid var(--line); }
 .viewfinder video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .viewfinder .aim { position: absolute; inset: 17%; border-radius: 18px; border: 2px solid var(--hi); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .38); }
@@ -441,6 +441,8 @@ h1 { margin: 0; font-weight: 400; }
 .opt[aria-pressed="true"] { border-color: var(--guess); box-shadow: 0 0 24px -12px var(--guess-g); }
 .opt.right { border-color: var(--ok); }
 .opt.wrong { border-color: var(--stop); }
+.opt .optsay { display: block; margin-top: 4px; color: var(--ok); }
+.opt.wrong .optsay { color: var(--text-2); }
 
 /* LET'S DANCE!: video or photo, and the pose to strike. */
 .cam .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: rgba(8,8,10,.72); }
@@ -459,7 +461,7 @@ h1 { margin: 0; font-weight: 400; }
 .talk .chip { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--ink-2); color: #fff; font: var(--body-s); }
 .talk .chip:active { border-color: var(--c); }
 .talk .say { display: flex; gap: 8px; margin-top: 10px; }
-.talk .say .field { flex: 1; min-width: 0; height: 44px; --c: var(--c); }
+.talk .say .field { flex: 1; min-width: 0; min-height: 44px; --c: var(--c); }
 .talk .send { min-height: 44px; padding: 0 16px; border-radius: 14px; border: none; background: var(--c); color: #000; font: var(--label); letter-spacing: .08em; }
 .talk .send:disabled { opacity: .35; }
 .holdup-open { display: block; margin-top: 8px; min-height: 36px; padding: 0; background: none; border: none; letter-spacing: .12em; }

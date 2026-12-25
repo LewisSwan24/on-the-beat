@@ -10,6 +10,7 @@ import { connectStaff } from './line.js';
 import { REFUSED, callOf, calledOff, freshIds, kindLine, openCards, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
 import { NOTICE_TAG, NOTIFY_WORDS, fromB64u, sameKey, startState } from './notify.js';
 import { LANGS, langTag, setLang } from '../i18n/index.js';
+import { holdScreen } from '../lib/device.js';
 import { fiveOf, inOrder, shiftFrom } from '../lib/venue.js';
 import { CARDS } from '../../relay/cards.js';
 import { TIME_NAMES } from '../lib/phase.js';
@@ -475,6 +476,8 @@ export default function Staff() {
   const [plans, setPlans] = useState(undefined);     // notices waiting for their time: undefined until told
   const [planFull, setPlanFull] = useState(false);   // the relay did not keep the last one
   const [pulse, setPulse] = useState(null);
+  const [awake, setAwake] = useState(false);   // this screen kept on, for a tablet at the desk
+  useEffect(() => (awake ? holdScreen() : undefined), [awake]);
   const [teamName, setTeamName] = useState(staffName);
   const nameMe = (n) => { keepStaffName(n); setTeamName(n); };
   const [flash, setFlash] = useState(0);
@@ -741,6 +744,9 @@ export default function Staff() {
             <TeamNote report={r} onSave={(text) => line.current?.send({ t: 'note', id: r.id, text })} />
           </article>
         )) : null}
+        {navigator.wakeLock ? (
+          <label className="staff-line staff-note"><input type="checkbox" checked={awake} onChange={(e) => setAwake(e.target.checked)} /><span className="small">Keep this screen on while the page is open.</span></label>
+        ) : null}
         <div className="staff-tabs" role="tablist" aria-label="Staff page" onKeyDown={turnTab}>
           {TABS.map(([id, name]) => (
             <button key={id} type="button" role="tab" id={'tabof-' + id} aria-controls={'tab-' + id} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>

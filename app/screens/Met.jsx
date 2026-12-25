@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FINISH, HELP, HUE, JOIN, MEET, PACKED, TALK, hueVars, matchName, spotShort } from '../copy.js';
+import { FINISH, HELP, HUE, JOIN, MEET, PACKED, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
 import { alsoLine, finishRows } from '../lib/group.js';
 import { reducedMotion } from '../lib/device.js';
 import { scoreText } from '../lib/guess.js';
@@ -83,12 +83,23 @@ export function Match({ match, number, held, onMyWay, onNotThis, onPick }) {
 
 /** S11 — the person you met: found, and kept, only if you both say so. */
 /** SAVE TO CONTACTS: the card is made on the phone and handed to it; nothing is sent. */
-function SaveCard({ onSave, label }) {
+function SaveCard({ onSave, label, contact }) {
+  const [copy, setCopy] = useState('copy');   // copy | copied | failed
+  useEffect(() => {
+    if (copy === 'copy') return undefined;
+    const t = setTimeout(() => setCopy('copy'), 2500);
+    return () => clearTimeout(t);
+  }, [copy]);
+  // A handle for some other app is no use as a phone's contact card: it can be copied as it stands.
+  const take = () => Promise.resolve().then(() => navigator.clipboard.writeText(contact)).then(() => setCopy('copied'), () => setCopy('failed'));
   return (
+    <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
     <button type="button" className="micro" aria-label={label} onClick={onSave}
       style={{ color: 'var(--ok)', minHeight: 44, padding: '0 4px', alignSelf: 'center', whiteSpace: 'nowrap' }}>
       SAVE TO CONTACTS
     </button>
+    <button type="button" className="micro" aria-live="polite" onClick={take} style={{ color: 'var(--ok)', minHeight: 44, padding: '0 4px', whiteSpace: 'nowrap' }}>{REACH[copy]}</button>
+    </span>
   );
 }
 
@@ -109,7 +120,8 @@ export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKee
           <span className="h1">{name}</span>
         </div>
         {match.pick ? <div style={{ marginTop: 16 }}><Pill track={match.pick} /></div> : null}
-        <div className="small tnum" style={{ marginTop: 16 }}>met at {hhmm(match.at)}, {spotShort(match.spot)}</div>
+        <div className="small" style={{ marginTop: 16, color: hue.c }}>{hue.label}</div>
+        <div className="small tnum" style={{ marginTop: 4 }}>{off ? <>matched at {hhmm(match.at)}. you did not get to meet.</> : <>met at {hhmm(match.at)}, {spotShort(match.spot)}</>}</div>
       </div>
       {number ? (
         <div className="lede" style={{ marginBottom: 14 }}>
@@ -143,8 +155,10 @@ export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKee
             <span className="micro" style={{ color: 'var(--ok)' }}>you both kept it</span>
             <span className="v">{match.contact}</span>
           </span>
-          <SaveCard onSave={onSave} label={'Save ' + name + ' to your contacts'} />
+          <SaveCard contact={match.contact} onSave={onSave} label={'Save ' + name + ' to your contacts'} />
         </div>
+      ) : match.keptByBoth ? (
+        <div className="small" style={{ marginTop: 10 }}>{REACH.none}</div>
       ) : match.kept ? (
         <div className="small" style={{ marginTop: 10 }}>kept on your side. they won't know unless they keep it too.</div>
       ) : null}
@@ -177,6 +191,7 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
     const end = new Date();
     const { end: endMins } = timesOf(show);
     end.setHours(Math.floor(endMins / 60) % 24, endMins % 60, 0, 0);
+    if (end - Date.now() > 12 * 3600_000) end.setDate(end.getDate() - 1);   // looked at after midnight: the show ended yesterday
     if (end.getTime() <= Date.now()) items.push({ at: end.getTime(), text: 'lights up' });
   }
   items.sort((a, b) => a.at - b.at);
@@ -226,7 +241,7 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
                   </span>
                   <span className="micro" style={{ color: m.kept ? 'var(--ok)' : 'var(--text-3)' }}>{m.keptByBoth ? 'BOTH KEPT' : m.kept ? 'KEPT' : 'KEEP'}</span>
                 </button>
-                {m.keptByBoth && m.contact ? <SaveCard onSave={() => onSave(m)} label={'Save ' + matchName(m) + ' to your contacts'} /> : null}
+                {m.keptByBoth && m.contact ? <SaveCard contact={m.contact} onSave={() => onSave(m)} label={'Save ' + matchName(m) + ' to your contacts'} /> : null}
                 </div>
               ))}
             </div>
@@ -257,7 +272,7 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
                 <span className="body">{k.name || 'someone'}</span>
                 <span className="small" style={{ color: 'var(--ok)', overflowWrap: 'anywhere', userSelect: 'all' }}>{k.contact}</span>
                 <span className="small">{k.night}{k.venue ? ' · ' + k.venue : ''}</span>
-                {k.contact ? <span style={{ alignSelf: 'flex-start' }}><SaveCard onSave={() => onSave(k)} label={'Save ' + (k.name || 'them') + ' to your contacts'} /></span> : null}
+                {k.contact ? <span style={{ alignSelf: 'flex-start' }}><SaveCard contact={k.contact} onSave={() => onSave(k)} label={'Save ' + (k.name || 'them') + ' to your contacts'} /></span> : null}
               </div>
             ))}
           </div>
@@ -308,7 +323,7 @@ export function Leaving({ offline }) {
     <div className="scr tall">
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
         <Icon name="logout" size={40} color="#6E6D77" style={{ marginBottom: 8 }} />
-        <span className="h1">Leaving…</span>
+        <h1 className="h1">Leaving…</h1>
         <span className="lede muted">{offline ? 'You’ll be taken out as soon as there’s signal.' : 'Taking you out of the room.'}</span>
       </div>
     </div>
@@ -342,7 +357,7 @@ export function Finish({ matches, onBack, onAsk }) {
   return (
     <div className="scr">
       <div style={{ display: 'flex', alignItems: 'center' }}><Back onClick={onBack} /></div>
-      <div className="h1" style={{ marginTop: 8, color: hue.c }}>{FINISH.title}</div>
+      <h1 className="h1" style={{ marginTop: 8, color: hue.c }}>{FINISH.title}</h1>
       <div className="small" style={{ marginTop: 8, marginBottom: 18 }}>{FINISH.sub}</div>
       {open.length ? open.map((r) => {
         const m = r.match;
@@ -351,7 +366,10 @@ export function Finish({ matches, onBack, onAsk }) {
           <div key={r.key} className="keep" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10, marginBottom: 12 }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span className="dot" aria-hidden="true" style={{ width: 10, height: 10, '--c': (HUE[m.intent] || hue).c, '--g': (HUE[m.intent] || hue).g }} />
-              <span className="h2" style={{ flex: 1 }}>{name}</span>
+              <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span className="h2">{name}</span>
+                <span className="small" style={{ color: (HUE[m.intent] || hue).c }}>{(HUE[m.intent] || hue).label}</span>
+              </span>
               <span className="small tnum">met at {hhmm(m.at)}</span>
             </span>
             {r.done ? <span className="small" style={{ color: 'var(--ok)' }}>{FINISH.done}</span>
@@ -382,7 +400,7 @@ export function Thanks({ match, onYes, onNo }) {
     <div className="scr tall">
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10 }}>
         <span className="micro" style={{ color: hue.c }}>{FINISH.thanksWho(matchName(match))}</span>
-        <span className="h1">{FINISH.thanksTitle}</span>
+        <h1 className="h1">{FINISH.thanksTitle}</h1>
         <span className="lede">{FINISH.thanksSub}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 26 }}>

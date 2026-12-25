@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { NARROW } from '../copy.js';
+import { ANSWERS, NARROW } from '../copy.js';
 import { CHECK_MS, checking, quizNow, scoreText } from '../lib/guess.js';
-import { Back, Icon, More, useNarrow } from '../ui.jsx';
+import { Back, Icon, More, focusHead, useNarrow } from '../ui.jsx';
 import { someone } from '../copy.js';
 
 /** One question's options: pick one, or, once answered, see which was right. */
@@ -12,7 +12,10 @@ function Options({ options, chosen, result, onChoose }) {
         const cls = result ? (i === result.answer ? 'opt right' : i === result.choice ? 'opt wrong' : 'opt') : 'opt';
         return (
           <button key={o} type="button" className={cls} aria-pressed={!result && chosen === i} disabled={!!result} onClick={() => onChoose(i)}>
-            {o}
+            <span>{o}</span>
+            {result && (i === result.answer || i === result.choice) ? (
+              <span className="small optsay">{i !== result.answer ? ANSWERS.yours : i === result.choice ? ANSWERS.both : ANSWERS.right}</span>
+            ) : null}
           </button>
         );
       })}
@@ -34,11 +37,20 @@ export function Quiz({ quiz, offline, onBack, onAnswer, onTeams }) {
     return () => clearTimeout(t);
   }, [sent]);
   const [review, setReview] = useState(null); // an answered question shown with how it went, until NEXT
+  const [looking, setLooking] = useState(false);   // LOOK BACK, once every question is answered
   const seen = useRef(answeredN);
   useEffect(() => {
     if (answeredN > seen.current) { setReview(answeredN - 1); setChosen(null); }
     seen.current = answeredN;
   }, [answeredN]);
+
+  // The next question, or how the last one went, is read out: the button that led there is gone.
+  const page = [review, now?.index, looking].join();
+  const was = useRef(page);
+  useEffect(() => {
+    if (was.current !== page) focusHead(document.querySelector('.stage'));
+    was.current = page;
+  }, [page]);
 
   if (!now) {
     return (
@@ -61,7 +73,7 @@ export function Quiz({ quiz, offline, onBack, onAnswer, onTeams }) {
         <span className="micro" style={{ color: 'var(--guess)', marginTop: 6 }}>question {review + 1} of {now.total}</span>
         <h1 className="h1" style={{ margin: '6px 0 16px' }}>{quiz.questions[review].q}</h1>
         <Options options={quiz.questions[review].options} result={r} />
-        <div className="row" role="status" style={{ marginTop: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderColor: r.right ? 'var(--ok)' : 'var(--stop)' }}>
+        <div className="row" data-head="" role="status" style={{ marginTop: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderColor: r.right ? 'var(--ok)' : 'var(--stop)' }}>
           {r.right ? <Icon name="check_circle" size={19} color="var(--ok)" /> : <Icon name="cancel" size={19} color="var(--stop)" />}
           <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span className="h2">{r.right ? 'Right!' : 'Not this one.'}</span>
@@ -77,12 +89,33 @@ export function Quiz({ quiz, offline, onBack, onAnswer, onTeams }) {
     );
   }
 
+  if (now.done && looking) {
+    return (
+      <div className="scr">
+        <Back onClick={() => setLooking(false)} />
+        <h1 className="h1" style={{ margin: '6px 0 4px' }}>{ANSWERS.title}</h1>
+        <span className="small" style={{ marginBottom: 12 }}>{ANSWERS.sub}</span>
+        <div className="scroll">
+          {quiz.answered.map((r, i) => (quiz.questions[i] ? (
+            <section key={i} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 26 }}>
+              <span className="micro" style={{ color: 'var(--guess)' }}>{ANSWERS.of(i + 1, now.total)}</span>
+              <h2 className="h2" style={{ margin: 0 }}>{quiz.questions[i].q}</h2>
+              <Options options={quiz.questions[i].options} result={r} />
+              {r.fact ? <span className="small">{r.fact}</span> : null}
+            </section>
+          ) : null))}
+        </div>
+      </div>
+    );
+  }
+
   if (now.done) {
     return (
       <div className="scr">
         <Back onClick={onBack} />
         <h1 className="h1" style={{ margin: '6px 0 8px' }}>You got {scoreText(now.score)}.</h1>
         <span className="body muted">Now find a teammate: someone else here who finished. Nobody sees your answers, only your score.</span>
+        <button type="button" className="btn-s" style={{ alignSelf: 'flex-start', marginTop: 16 }} onClick={() => setLooking(true)}>{ANSWERS.look}</button>
       </div>
     );
   }

@@ -167,7 +167,7 @@ export function Venue({ shows, lost = false, loading, chosen, invited = null, on
       {picked ? (
         <div className="picked">
           <div className="label" style={{ color: 'var(--hi)', marginBottom: 10 }}>tonight{picked.away != null ? ' · ' + distanceLabel(picked.away) : ''}</div>
-          <div className="h1">{title(picked)}</div>
+          <h1 className="h1">{title(picked)}</h1>
           <div className="body muted" style={{ marginTop: 4 }}>{sub(picked)}</div>
           <div className="small tnum" style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line-2)' }}>{timesLine(picked)}</div>
         </div>

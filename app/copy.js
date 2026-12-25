@@ -106,6 +106,18 @@ export const SEEN = {
 /** The app was updated while this page was open: said once, and never forced. */
 export const NEWER = { say: 'there is a newer version of the app. nothing you did tonight is lost.', load: 'LOAD IT' };
 
+export const MENU = {
+  title: 'Menu',
+  tonight: 'TONIGHT',
+  venue: 'THE VENUE',
+  you: 'YOU',
+  settings: 'language, text size, contrast, movement and your wristband.',
+  how: 'How this works',
+  howSub: 'four promises, and what makes a match.',
+  other: 'Report something else',
+  otherSub: 'something dangerous, a fight, or somebody unwell.',
+};
+
 /** "How this works", after the promises: the cards, and what makes a match. */
 export const HOW = {
   cards: 'Four cards. SAY HI waves at someone near. FIRST SONG? guesses the opener. LET’S DANCE! puts a clip or a pose on the floor. LET’S GUESS! is tonight’s quiz.',
@@ -143,6 +155,25 @@ export const UNCLIP = {
   yes: 'TAKE THEM BACK',
   done: 'gone. nobody can open them now.',
   later: 'no signal. they go as soon as it is back, if you keep the app open.',
+};
+
+/** LET'S GUESS, once an answer is in: said in words too, never by colour alone; and all of them again at the end. */
+export const ANSWERS = {
+  right: 'the answer',
+  yours: 'your answer',
+  both: 'your answer, and right',
+  look: 'LOOK BACK AT MY ANSWERS',
+  title: 'Your answers',
+  sub: 'only you see these.',
+  of: (n, total) => 'question ' + n + ' of ' + total,
+};
+
+/** What somebody who also kept you left you: their contact, to save or to copy. */
+export const REACH = {
+  copy: 'COPY',
+  copied: 'COPIED',
+  failed: 'HOLD IT TO COPY',
+  none: 'you both kept it, but they left no way to reach them.',
 };
 
 export const CLIP_LATER = 'not sent yet: no signal. it goes when the signal is back, if you keep the app open.';
@@ -413,6 +444,67 @@ export const KEEPS = {
   sure: 'Delete everything on this phone?',
   sureSub: 'this can’t be undone.',
   yes: 'Yes, delete it all',
+};
+
+export const SETTINGS = {
+  parts: { read: 'Reading', feel: 'Sound and movement', told: 'When it calls you', own: 'Privacy', band: 'Your wristband' },
+  title: 'Settings',
+  sub: 'only on this phone. nobody else sees them.',
+  lang: 'Language',
+  langSub: 'the wristband itself speaks English.',
+  text: 'Text size',
+  easy: 'Easier to read',
+  easySub: 'plain letters for the titles, and more room between letters, words and lines.',
+  contrast: 'Stronger contrast',
+  contrastSub: 'brighter small print and clearer edges.',
+  still: 'Less movement',
+  stillSub: 'nothing pulses, slides or types itself out.',
+  list: 'Cards as a list',
+  listSub: 'every card on one screen, one under the other. nothing to swipe.',
+  speakOn: 'messages are read aloud from now on.',
+  speakMatch: (name, spot, n) => 'you both said yes. meet ' + name + ' ' + spot + '. your number is ' + n + '.',
+  speakLater: (name, at) => 'you both said yes. you meet ' + name + ' at ' + at + '.',
+  speak: 'Read messages aloud',
+  speakSub: 'news on this phone is spoken as it comes: a match, where to go, a word from the venue. never while your phone is asleep. wear earphones, or people near you hear it too.',
+  saver: 'Save data',
+  saverSub: 'clips on the floor load only when you tap one.',
+  buzz: 'Phone buzzes',
+  buzzSub: 'for a wave, a match and a word from the venue.',
+  spoil: 'No spoilers',
+  spoilSub: 'tonight’s set list stays folded until you tap to see it. what other people pick is still on the wall.',
+  hush: 'Hush during the headline',
+  hushSub: 'while the headline act plays, your phone does not buzz and your wristband makes no sound. an answer from the venue team still gets through.',
+  slow: 'More time on the wristband',
+  slowSub: 'its face stays lit for 12 seconds instead of 6, and a card you step to waits 6 before it is chosen instead of 3.',
+  dim: 'Dimmer wristband',
+  dimSub: 'half as bright, for a seated show or a longer night. still readable across a dark room.',
+  two: 'Just the two of us',
+  twoSub: 'nobody is asked to join your meetings. a friend someone came with still comes along.',
+  longer: 'Messages stay longer',
+  longerSub: 'the short messages at the bottom of the screen wait three times as long.',
+  feel: 'What each buzz means',
+  feelSub: 'tap one to feel it.',
+  feels: { news: 'something changed', wave: 'someone waved', match: 'you both said yes', found: 'you found each other', due: 'time to meet', friend: 'your friend', help: 'the venue team', loud: 'important, from the venue' },
+  flash: 'Flash with every buzz',
+  flashSub: 'the edge of the screen lights up once. for phones that can’t vibrate, or when you can’t feel it.',
+  low: 'Keep every ask for help off my screens',
+  lowSub: 'when you ask the venue team to come, this phone says only “question sent”. from the wristband too: it shows ASKED for a moment, then nothing more. the team is told not to say you asked.',
+  noArea: 'Hide which area I’m in',
+  noAreaSub: 'others see “in this room” for you, never “near the bar”. the team still sees it if you ask for help, and a friend you ask to come and find you.',
+  between: 'Meet between the sets',
+  betweenSub: 'someone you match with during a set meets you at the break or after the show, so nobody misses a song. you can both still pick another time.',
+  betweenNone: 'tonight’s times are not in, so meetings start straight away.',
+  staffed: 'Meet where staff can see',
+  staffedSub: 'a spot the venue’s staff can see from where they stand, where it has marked one. nobody is told you asked.',
+  staffedNone: 'this venue has not marked any spots its staff can see yet. new meetings use them once it does.',
+  quieter: 'Meet somewhere quieter',
+  quieterSub: 'a spot away from the speakers, where the venue has marked one. nobody is told you asked.',
+  quieterNone: 'this venue has not marked any quieter spots yet. new meetings use them once it does.',
+  steps: 'Meet at step-free spots',
+  stepsSub: 'only where there are no stairs. nobody is told you asked.',
+  stepsNone: 'this venue has not marked any step-free spots yet. ask the team to: new meetings use them from then on.',
+  calm: 'Calm wristband',
+  calmSub: 'it never blinks or flashes, and does not pulse to the beat. a call is one steady colour.',
 };
 
 /** "by the merch stand — it's the quietest corner" -> "by the merch stand" */

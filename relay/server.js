@@ -1515,6 +1515,11 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         if (typeof m.on !== 'boolean') return;
         r.beat.set(me, m.on);
         break;
+      case 'calm':
+        // And for whether it blinks and flashes, or keeps to steady colours.
+        if (typeof m.on !== 'boolean') return;
+        r.calm.set(me, m.on);
+        break;
       case 'practice':
         // The wristband guide: while it runs its person is on nobody's list (room.setPractice). Only true or false.
         if (typeof m.on !== 'boolean') return;
@@ -1591,6 +1596,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         stopGrace(r, me);
         r.sound.delete(me);
         r.beat.delete(me);
+        r.calm.delete(me);
         room.callOff(me);
         room.leave(me);
         r.sockets.delete(ws);

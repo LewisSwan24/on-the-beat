@@ -43,6 +43,8 @@ const short = (s, n) => {
  * @param {boolean} p.dimmer      the person asked for a dimmer band, whatever its battery
  * @param {boolean} p.team        the venue has a team that may be asked to come: HELP joins the chooser
  * @param {boolean|null} p.beat   the person's beat switch, the same way
+ * @param {boolean|null} p.calm   their calm switch: a call is one steady colour, and nothing blinks
+ * @param {boolean|null} p.slow   their more-time switch: the face and a choice wait twice as long
  * @param {Array} p.waves         room.wavesAt(): who waved at the person and waits, newest first, as { handle, n }
  * @param {number} p.now
  *

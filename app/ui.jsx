@@ -129,18 +129,32 @@ export const Pill = ({ track, artist, hue = 'song' }) => (
 );
 
 /**
+ * After the screen changes, the button that changed it is gone and a screen reader is left nowhere: it is put on the new
+ * screen's heading, or on what the screen marks with data-head. Not while somebody is typing, and nothing scrolls.
+ */
+export function focusHead(root) {
+  const at = document.activeElement;
+  if (!root || (root.contains(at) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(at.tagName)) || at?.closest?.('[aria-modal="true"]')) return;
+  const head = root.querySelector('[data-head]') ?? root.querySelector('h1') ?? root.querySelector('.h1');
+  if (!head) return;
+  if (!head.hasAttribute('tabindex')) head.setAttribute('tabindex', '-1');
+  head.focus({ preventScroll: true });
+}
+
+/**
  * A sheet over the screen. The screen under it goes inert, focus moves in and
  * is kept in, and Escape or the scrim closes it — as the canvas does.
  */
 export function Sheet({ sheet, onClose, screenRef }) {
   const ref = useRef(null);
+  const [opener] = useState(() => document.activeElement);   // what was tapped to open it
   useEffect(() => {
     const under = screenRef.current;
     if (under) under.inert = true;
     const focusables = () => [...(ref.current?.querySelectorAll('button, input, textarea, [tabindex]:not([tabindex="-1"])') || [])]
       .filter((el) => !el.disabled && el.offsetParent !== null);
     // An input is typed into at once; a textarea is optional words, so it waits for a tap and the keyboard stays down.
-    (ref.current?.querySelector('input') || focusables().find((el) => el.tagName !== 'TEXTAREA'))?.focus();
+    (ref.current?.querySelector('input:not([type="checkbox"])') || focusables().find((el) => el.tagName !== 'TEXTAREA'))?.focus();
     const onKey = (e) => {
       if (e.key === 'Escape') { onClose(); return; }
       if (e.key !== 'Tab') return;
@@ -157,6 +171,8 @@ export function Sheet({ sheet, onClose, screenRef }) {
       if (under) under.inert = false;
     };
   }, [sheet, onClose, screenRef]);
+  // Closed, the keyboard and a screen reader are back where they were, if that is still there. A new screen takes them itself.
+  useEffect(() => () => { if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true }); }, [opener]);
 
   return (
     <div className="sheet-wrap">
