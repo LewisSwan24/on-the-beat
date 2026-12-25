@@ -1,4 +1,4 @@
-import { HUE, PICKED, PRONOUN, SEEN, UNCLIP, hueVars } from '../copy.js';
+import { HUE, PICKED, PRONOUN, SEEN, UNCLIP, hueVars, whoIs } from '../copy.js';
 import { PRONOUNS, TONGUES, WAYS } from '../../relay/ways.js';
 import { seenNow } from '../lib/seen.js';
 import { scoreText } from '../lib/guess.js';

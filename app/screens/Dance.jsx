@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { FLOOR, NARROW, UNCLIP } from '../copy.js';
+import { FLOOR, NARROW, UNCLIP, whoIs } from '../copy.js';
 import { clipType, reducedMotion } from '../lib/device.js';
 import { PHOTO_QUALITY, PHOTO_SIDE, POSES, isJpeg, nextPose } from '../lib/pose.js';
 import { Back, Cta, Ghost, Pill, TellWhen, useNarrow } from '../ui.jsx';
 import * as lost from '../lib/lost.js';
-import { someone } from '../copy.js';
 
 const CLIP_MS = 5000;
 
@@ -296,14 +295,14 @@ export function Floor({ watch, more, floor, mine, mineKind, room, saver, onBack,
         ) : null}
         {tiles.map((c) => (
           <button key={c.ref} type="button" className={'tile' + (c.toYou ? ' to-you' : '')} onClick={() => tap(c)}
-            aria-label={failed(c.ref) ? NOT_LOADED : c.toYou ? someone(c.band) + ' danced back to you' : someone(c.band)}>
-            {failed(c.ref) ? null : <Media kind={c.kind} src={src(c.ref)} aria-hidden="true"
+            aria-label={failed(c.ref) ? FLOOR.lost : c.toYou ? whoIs(c) + ' danced back to you' : whoIs(c)}>
+            {failed(c.ref) || (saver && waits(c)) ? null : <Media key={waits(c) ? 'held' : 'on'} kind={c.kind} held={waits(c)} src={src(c.ref)} aria-hidden="true"
               onError={() => lose(c.ref)} />}
             {failed(c.ref) || waits(c) ? <span className="tileplay" aria-hidden="true">{failed(c.ref) ? '↻' : '▶'}</span> : null}
             <span className="cap">
               <span className="dot" aria-hidden="true" style={{ '--c': 'var(--dance)', '--g': 'var(--dance-g)', width: 8, height: 8 }} />
               <span className="small" style={{ color: c.toYou ? 'var(--dance)' : '#fff', textAlign: 'left' }}>
-                {failed(c.ref) ? NOT_LOADED : c.toYou ? 'danced back to you' : c.dancedBack ? 'you danced back' : someone(c.band)}
+                {failed(c.ref) ? FLOOR.lost : c.toYou ? 'danced back to you' : c.dancedBack ? 'you danced back' : whoIs(c)}
               </span>
             </span>
           </button>

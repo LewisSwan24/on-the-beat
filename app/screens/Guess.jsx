@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ANSWERS, NARROW, SHOW } from '../copy.js';
+import { ANSWERS, NARROW, SHOW, whoIs } from '../copy.js';
 import { CHECK_MS, checking, quizNow, scoreText } from '../lib/guess.js';
 import { Back, Icon, More, TellWhen, focusHead, useNarrow } from '../ui.jsx';
 import { someone } from '../copy.js';
@@ -168,12 +168,12 @@ export function Teams({ watch, more, teams, score, onBack, onTeam, onTakeBack, o
               <div className="person" style={{ gap: 9 }}>
                 <Icon name="quiz" size={19} color="var(--guess)" />
                 <span className="h2" style={{ flex: 1, minWidth: 0 }}>{scoreText(t.score)}</span>
-                <More className="more" onClick={() => onMore(t.handle, someone(t.band))} />
+                <More className="more" onClick={() => onMore(t.handle, whoIs(t))} />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingRight: 6 }}>
-                <span className="small">{on ? 'You asked to team up' : someone(t.band)}</span>
-                <button type="button" className="btn-s" aria-pressed={on} disabled={on}
-                  onClick={() => { setPending((p) => ({ ...p, [t.handle]: true })); onTeam(t.handle); }}
+                <span className="small">{on ? 'You asked to team up' : whoIs(t)}</span>
+                <button type="button" className="btn-s" aria-pressed={on} aria-label={on ? SHOW.askedLabel : undefined}
+                  onClick={() => { if (on) { onTakeBack(t.handle); return; } setPending((p) => ({ ...p, [t.handle]: true })); onTeam(t.handle); }}
                   style={{ margin: '-6px 0', '--c': on ? 'var(--guess)' : 'var(--line)', '--f': on ? 'var(--guess)' : '#fff' }}>
                   {on ? SHOW.waved : 'TEAM UP?'}
                 </button>

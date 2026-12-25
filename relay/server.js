@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createRoom, FEW, handleLedger, HANDLES_MAX, INTENTS, MARKS, SPOTS } from './room.js';
-import { bandShow, meetingOpen, minsToGap, cleanCode, newCode } from './band.js';
+import { bandShow, meetingOpen, minsToGap, OK_NUMBER, cleanCode, newCode } from './band.js';
 import { addressKey } from './address.js';
 import { rolling } from './limits.js';
 import { createMeter, formatLoad, startLine } from './load.js';
@@ -757,8 +757,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
    */
   function finishFromBand(ws, b, m) {
     const answer = (ok) => { ws.send(JSON.stringify({ t: 'finish', ok })); return ok; };
-    if (typeof m.number !== 'string' || !/^[1-9][0-9]$/.test(m.number) || !['ask', 'yes', 'no'].includes(m.say)) return answer(false);
     const room = b.person ? rooms.get(b.key)?.room : null;
+    // The answer to a friend's `ok?`, on the same face: yes is all good, no is come and find me.
+    if (m.number === OK_NUMBER && (m.say === 'yes' || m.say === 'no')) return answer(!!room?.has(b.person) && room.duoWord(b.person, m.say === 'yes' ? 'good' : 'come'));
+    if (typeof m.number !== 'string' || !/^[1-9][0-9]$/.test(m.number) || !['ask', 'yes', 'no'].includes(m.say)) return answer(false);
     if (!room?.has(b.person)) return answer(false);
     const meeting = room.viewFor(b.person).matches
       .filter((x) => String(x.number) === m.number && !x.finishedAt)
@@ -1577,6 +1579,14 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'there': room.there(me, String(m.match ?? '')); break;
       case 'again': room.lookAgain(me, String(m.match ?? '')); break;
       case 'moveSay': room.answerMove(me, String(m.match ?? ''), String(m.ask ?? ''), m.yes === true); break;
+      case 'duo':
+        if (m.do === 'code') room.duoCode(me);
+        else if (m.do === 'type') { if (!room.duoType(me, String(m.code ?? ''))) ws.send(JSON.stringify({ t: 'duo', ok: false })); }
+        else if (m.do === 'end') room.duoEnd(me);
+        else if (m.do === 'word') { if (!room.duoWord(me, m.word)) ws.send(JSON.stringify({ t: 'duoWord', ok: false })); }
+        else if (m.do === 'point') room.duoPoint(me, String(m.spot ?? ''));
+        else room.duoSay(me, String(m.ask ?? ''), m.do === 'yes');
+        break;
       case 'others': room.others(me, String(m.list ?? '')); break;
       case 'showFor': room.showFor(me, m.mins); break;
       case 'takeBack': room.takeBack(me, m.handle, String(m.card ?? '')); break;

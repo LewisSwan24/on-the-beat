@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { INVITE, NARROW, SHOW } from '../copy.js';
+import { INVITE, NARROW, SHOW, whoIs } from '../copy.js';
 import { holdScreen } from '../lib/device.js';
 import { sameTrack } from '../lib/opener.js';
 import { WAVED_LINE } from '../lib/waved.js';
@@ -122,7 +122,7 @@ export function Near({ watch, more, near, pick, offline, quietly, onQuietly, onB
               <div className="person">
                 <span className="dot" aria-hidden="true" style={{ opacity: p.waved ? 0.4 : 1 }} />
                 <span className="who" style={{ color: p.waved ? 'var(--text-2)' : '#fff' }}>{label}</span>
-                <More className="more" onClick={() => onMore(p.handle, someone(p.band))} />
+                <More className="more" onClick={() => onMore(p.handle, whoIs(p))} />
               </div>
               <div className="acts">
                 {p.pick ? <Pill track={p.pick} /> : null}

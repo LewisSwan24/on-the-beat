@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
-import { ABOUT, BAND_OFF, BIG, BLOCKED, CHECKIN, FINISH, FRIEND, GUIDE, HELP, HOW, HUE, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, PASSED, PICKED, UNCLIP, LOW, MENU, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere } from './copy.js';
+import { ABOUT, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, FINISH, FRIEND, GUIDE, HELP, HOW, HUE, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, PASSED, PICKED, UNCLIP, LOW, MENU, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
 import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
@@ -45,6 +45,7 @@ import { Invite } from './screens/Invite.jsx';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
 import { planNews, waitedAlone, whenSaid } from './lib/meetplan.js';
+import { Duo } from './screens/Duo.jsx';
 import { Seen } from './screens/Seen.jsx';
 import { BigWords } from './screens/Talk.jsx';
 import { About, HowMeet } from './screens/About.jsx';
@@ -196,6 +197,7 @@ export default function App() {
   const [status, setStatus] = useState('connecting');
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState(null);
+  const [duoFailed, setDuoFailed] = useState(0);   // a friend's letters the relay did not take
   const [now, setNow] = useState(() => new Date());
   const [ci, setCi] = useState(0);
   // The card the wrist just lit, for the home carousel to turn to once; cleared once it has.
@@ -436,6 +438,7 @@ export default function App() {
   const onRelay = useRef(null);
   const olderSaid = useRef('');   // the newer build this page has said there is
   onRelay.current = (m) => {
+    if (m.t === 'duoWord' && m.ok === false) say(DUO.wait);
     const refusal = refusalWords(m);
     if (refusal) say(refusal);
     if (m.t === 'error' && m.why === 'report refused' && m.help) askRefused.current = true;   // cleared by the next ask
@@ -474,6 +477,7 @@ export default function App() {
       else if (screen === 'pair') { setStack([]); setScreen('home'); }
     }
     // A check that ended without YES: no answer in time, or turned away on the wrist it reached.
+    if (m.t === 'duo' && m.ok === false) setDuoFailed((n) => n + 1);
     if (m.t === 'check' && m.ok === false) pairFailed(m.why === 'refused' ? PAIR_SAY.refused : PAIR_SAY.timeout);
     // Every refusal while pairing has its own words — the relay's throttle
     // included, which a real person only meets after a run of mistypes.
@@ -1302,7 +1306,7 @@ export default function App() {
       onTap: () => { net.current?.send({ t: 'unclip' }); setSheet(null); say(net.current?.live() ? UNCLIP.done : UNCLIP.later); } }],
   });
   const tileSheet = (c) => setSheet({
-    title: c.toYou ? someone(c.band) + ' danced back to you' : someone(c.band),
+    title: c.toYou ? whoIs(c) + ' danced back to you' : whoIs(c),
     sub: 'dance back and they see yours. no names either way.', close: 'Cancel',
     rows: [
       { icon: 'sensors', label: 'DANCE BACK', sub: 'five seconds or a pose, straight back to them.', fg: 'var(--dance)',
@@ -1500,6 +1504,8 @@ export default function App() {
       break;
     case 'words': body = <BigWords onBack={back} />; break;
     case 'seen': body = <Seen view={view} pronoun={s.pronoun} tongues={s.tongues} ways={night?.state?.ways ?? []} onBack={back} onNotNow={notNow} onDropPick={dropPick} onUnclip={unclipSheet} />; break;
+    case 'duo': body = <Duo duo={view.me?.duo ?? null} quiet={!!friendSilent} onHelp={team && !help ? helpSheet : null} spots={view.spots ?? []} failed={duoFailed} onBack={back}
+      onSend={(m) => { setDuoFailed(0); if (!cannotShow()) net.current?.send({ t: 'duo', ...m }); }} />; break;
     case 'about': body = <About {...about} onBack={back} />; break;
     case 'howmeet': body = <HowMeet rows={meetRows} onBack={back} />; break;
     case 'venue':

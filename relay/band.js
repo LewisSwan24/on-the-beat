@@ -130,6 +130,9 @@ export function bandShow({ view = null, battery = null, code = null, check = nul
   if (ended) plays.finished = { n: ended.finishedAt };
   const notYet = view.matches.filter((m) => m.notYetAt && now - m.notYetAt < FINISHED_SHOW_MS).sort((a, b) => b.notYetAt - a.notYetAt)[0];
   if (notYet) plays.notYet = { n: notYet.notYetAt };
+  // The friend they came with asks if they are ok: the same yes-or-no face, first of all, for ASK_OK_MS or until it is
+  // answered here or on the phone. SIDE says all good, FACE says come and find me. OK_NUMBER is no meeting's number.
+  if (friendAsks(view, now)) return { kind: 'finish', big: 'YOU OK?', small: 'SIDE: YES FACE: NO', number: OK_NUMBER, dim, ...about, ...plays };
   // Asked by the other to finish: FINISH? takes the face until it is answered, here or on the phone.
   const asked = view.matches.filter((m) => m.finishAsked === 'them' && !m.finishedAt).sort((a, b) => b.at - a.at)[0];
   if (asked) return { kind: 'finish', big: 'FINISH?', small: 'SIDE: YES FACE: NO', number: String(asked.number), dim, ...about, ...plays };
@@ -154,6 +157,15 @@ const SMALL = {
 const THERE_SHOW_MS = 10 * 60_000;   // `THEY'RE HERE` stands longer: they are at the spot, waiting
 const ON_WAY_SHOW_MS = 60_000;   // `THEY'RE COMING` stands under the number this long, and then it is MEET again
 export const OK_NUMBER = '00';
+const ASK_OK_MS = 2 * 60_000;
+/** Whether the friend this person came with has asked `ok?` lately and has not been answered since. */
+const friendAsks = (view, now) => {
+  const { word, said } = view.me.duo ?? {};
+  return word?.word === 'ok?' && now - word.at < ASK_OK_MS && !(said?.at > word.at);
+};
+
+/** What a friend's word says on the wrist, for half a minute. `ok?` has a face of its own, and all good says nothing. */
+const DUO_LINES = { come: 'FRIEND: COME', wait: 'FRIEND: WAIT', going: 'FRIEND: LEAVING' };
 /**
  * What a woken band says under its card, and when the venue last spoke to its person: help on the way or a notice for
  * half a minute, else the meeting set for later, else the next thing in the show. `times` are the show's, those it was

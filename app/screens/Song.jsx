@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NARROW, PICKED, WANTED, actShort } from '../copy.js';
+import { NARROW, PICKED, WANTED, actShort, whoIs } from '../copy.js';
 import { sameTrack } from '../lib/opener.js';
 import { Back, Icon, More, TellWhen, useNarrow } from '../ui.jsx';
 import { someone } from '../copy.js';
@@ -131,12 +131,12 @@ export function Wall({ watch, more, wanted = [], onTake, wall, pick, onDrop, ope
             <div key={w.handle} className="row" style={{ gap: 9, borderColor: on ? 'var(--song)' : undefined }}>
               <div className="person" style={{ gap: 9 }}>
                 <Icon name="music_note" size={19} color="var(--song)" />
-                <span className="h2" style={{ flex: 1, minWidth: 0 }}>{w.pick}</span>
-                <More className="more" onClick={() => onMore(w.handle, someone(w.band))} />
+                <span className="h2" translate="no" style={{ flex: 1, minWidth: 0 }}>{w.pick}</span>
+                <More className="more" onClick={() => onMore(w.handle, whoIs(w))} />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingRight: 6 }}>
                 <span className="small">
-                  {on ? 'You liked this' : someone(w.band)}
+                  {on ? 'You liked this' : whoIs(w)}
                   {opener && sameTrack(w.pick, opener.track) ? <span className="micro" style={{ color: 'var(--song)', marginLeft: 8 }}>CALLED IT</span> : null}
                 </span>
                 <button type="button" className="btn-s" aria-pressed={on} onClick={() => tap(w)} style={{ margin: '-6px 0', '--c': on ? 'var(--song)' : 'var(--line)', '--f': on ? 'var(--song)' : '#fff' }}>

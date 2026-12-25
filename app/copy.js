@@ -262,6 +262,47 @@ export const START = {
   againSub: 'the ways in, the quiet ones first.',
 };
 
+/** A row's person: "Someone near the bar", or two of them, when they came with a friend. */
+export const whoIs = (row) => (row?.two ? 'Two friends ' + (row.band || 'in this room') : someone(row?.band));
+
+/** Two who came together (relay/room.js): linked by letters, met as two. */
+export const DUO = {
+  title: 'Here with a friend?',
+  sub: 'link your phones, and nobody has to go over alone.',
+  how: 'your row says there are two of you. when one of you matches, you both meet them, under one number. they see both your names then, and you see theirs.',
+  mine: 'show them your letters',
+  get: 'GET LETTERS',
+  until: (at) => 'good until ' + at,
+  theirs: 'or type the letters on their phone',
+  link: 'LINK',
+  bad: 'those letters did not work. ask for new ones.',
+  checkMine: 'Does their phone show this number?',
+  checkSub: 'only say yes if you can see it on your friend’s phone.',
+  checkWait: 'Show them this number.',
+  checkWaitSub: 'they say yes on their phone, and you are linked.',
+  yes: 'YES, THAT’S THEM',
+  no: 'NO',
+  stop: 'STOP',
+  on: (name) => 'You’re here with ' + name + '.',
+  someone: 'your friend',
+  away: 'they are not in this room right now, so you show as one person.',
+  end: 'NOT TOGETHER ANY MORE',
+  linked: (name) => 'linked with ' + name + '. you show as two now.',
+  row: (name) => 'Here with ' + name,
+  pointShut: 'the spot you two picked is closed now. pick another one.',
+  point: 'If we lose each other',
+  pointSub: 'pick a spot now, while you can still talk. it shows on both phones, and stays here with no signal.',
+  words: 'Check on each other',
+  wordsSub: 'only the two of you see these. they reach a wristband, and get through NOT NOW.',
+  say: { 'ok?': 'You ok?', good: 'All good', come: 'Come and find me', wait: 'Wait for me', going: 'I’m heading off' },
+  heard: { 'ok?': (name) => name + ' asks if you’re ok.', good: (name) => name + ' is all good.', come: (name) => name + ' wants you to come and find them.', wait: (name) => name + ' asks you to wait for them.', going: (name) => name + ' is heading off.' },
+  at: (band) => 'they are ' + band + '.',
+  saidAt: (at) => 'you said this at ' + at,
+  wait: 'give it a few seconds, then try again.',
+  quiet: (name) => name + ' has not answered for five minutes.',
+  quietSub: 'their phone may be in a pocket or flat. go and look for them, or ask the venue team.',
+};
+
 /** What a match is called on this phone: their name once you both said yes. */
 export const matchName = (m) => m?.name || (m?.intent === 'dance' ? 'Someone from the floor' : someone(m?.band));
 

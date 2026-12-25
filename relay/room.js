@@ -44,7 +44,7 @@
 // tested without a network.
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { meetingOpen, trackKey } from './band.js';
+import { cleanCode, meetingOpen, newCode, trackKey } from './band.js';
 import { INTENTS } from './cards.js';
 import { kindOf, REPLY_MAX } from './report-kinds.js';
 import { pronounOf, tonguesOf, waysOf } from './ways.js';
@@ -76,6 +76,12 @@ const HELP_AGAIN_MS = 2 * 60_000;  // an ask for help, or an urgent report, that
 const HELP_AGAIN_MAX = 3;          // and this many times
 const TEAM_NAME_MAX = 16;          // what somebody on the venue's team goes by on the staff page
 const DUO_WORDS = ['ok?', 'good', 'come', 'wait', 'going'];
+const DUO_WORD_MS = 10_000;
+const DUO_AT_MS = 10 * 60_000;
+const DUO_CODE_MS = 10 * 60_000;   // a friend has this long to type the letters
+const DUO_ASK_MS = 2 * 60_000;     // and this long to say the numbers are the same
+const DUO_TRIES = 6;               // letters typed in DUO_TRIES_MS, a person
+const DUO_TRIES_MS = 10 * 60_000;
 export const LIST_MAX = 40;    // the rows of a list one phone is sent at a time
 export const SHOW_FOR = [15, 30, 60];   // minutes a card can be shown for before it puts itself away
 const LOOK_EACH = 12;          // changes to it a night
@@ -254,6 +260,12 @@ export function createRoom({
   const stayed = new Map();   // group -> the last ask somebody said no to: { by, at }, told to the one who asked
   const duoPoints = new Map(); // id -> the spot the two go to if they lose each other: the same under both ids
   const duoWords = new Map();  // id -> the last word they said to that friend: { word, at }
+  const duos = new Map();      // id -> the friend they came with, both ways
+  const duoCodes = new Map();  // four letters -> { id, at }
+  const duoAsks = new Map();   // ask id -> { to, from, number, at }
+  const duoTries = new Map();  // id -> when they typed letters
+  const metName = new Map();   // id -> the name a friend goes by, for while they are out of the room
+  let nextDuo = 1;
   const turns = new Map();    // id + '|' + list -> which of a long list a phone is sent: { ids, at }
   const goBy = new Map();     // id -> when they mean to leave, said by themself and told to nobody else
   const timers = new Map();   // id -> when the card they are showing puts itself away
@@ -376,6 +388,8 @@ export function createRoom({
     plans = (Array.isArray(restore.plans) ? restore.plans : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at));
     nextPlan = plans.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) + 1 || n), 1);
     for (const [k, n] of Array.isArray(restore.taken) ? restore.taken : []) if (Number.isFinite(n)) taken.set(k, n);
+    for (const [a, b] of Array.isArray(restore.duos) ? restore.duos : []) if (typeof a === 'string' && typeof b === 'string') duos.set(a, b);
+    for (const [id, x] of Array.isArray(restore.duoPoints) ? restore.duoPoints : []) if (duos.has(id) && spots.includes(x)) duoPoints.set(id, x);
     for (const [id, until] of Array.isArray(restore.timers) ? restore.timers : []) if (Number.isFinite(until)) timers.set(id, until);
     for (const [id, at] of Array.isArray(restore.benched) ? restore.benched : []) if (typeof id === 'string') benched.set(id, at);
     // Answers are for the quiz they were given against: a corrected quiz starts everyone again.
@@ -518,6 +532,11 @@ export function createRoom({
     looks.delete(id);
     wiped.delete(id);
     timers.delete(id);
+    duoEnd(id);
+    duoTries.delete(id);
+    metName.delete(id);
+    for (const [c, x] of [...duoCodes]) if (x.id === id) duoCodes.delete(c);
+    for (const [k, a] of [...duoAsks]) if (a.to === id || a.from === id) duoAsks.delete(k);
     for (const k of [...turns.keys()]) if (k.startsWith(id + '|')) turns.delete(k);
     blocks.delete(id);
     for (const ids of blocks.values()) ids.delete(id);
@@ -558,6 +577,7 @@ export function createRoom({
     const p = people.get(id);
     if (!p) return;
     if (name !== undefined) p.name = clip(name, NAME_MAX);
+    if (p.name) metName.set(id, p.name);
     if (contact !== undefined) {
       p.contact = clip(contact, CONTACT_MAX);
       for (const m of matches.values()) if (m.keep[id]) m.contacts[id] = p.contact;
@@ -1100,7 +1120,129 @@ export function createRoom({
         return null;
       }
     }
-    return makePair(a, b, intent);
+    return withFriends(makePair(a, b, intent));
+  }
+
+  // ---------- two who came together ----------
+  //
+  // Two friends can say they are here as two: one shows four letters, the other types them, and both phones then show
+  // the same number, which the first says yes to, so letters guessed by a stranger link nobody. Linked, each one's row
+  // says there are two of them, and a match with either is a meeting with both: nobody has to go over alone, and nobody
+  // is surprised by a second person. It lasts the night, or until either one ends it.
+
+  /** Your friend, while you are linked and they are in the room and showing; else null. */
+  const friendOf = (id) => {
+    const f = duos.get(id);
+    const p = f ? people.get(f) : null;
+    return p && !p.invisible && !practises(f) && !benched.has(f) ? f : null;
+  };
+
+  /** A pair joining a meeting under way meets when that meeting does, for the reason it does. */
+  function sameTime(from, to) {
+    for (const k of ['meetAt', 'movedAt', 'movedBy', 'againBy', 'again']) if (from[k]) to[k] = from[k];
+  }
+
+  /** A new meeting of two, and whoever they came with: each friend meets the other side under the same number. */
+  function withFriends(m) {
+    const sides = [[m.a], [m.b]];
+    const inIt = new Set([m.a, m.b]);
+    sides.forEach((side, i) => {
+      const f = friendOf(side[0]);
+      const across = sides[1 - i];
+      if (!f || inIt.has(f) || inIt.size >= GROUP_MAX || openGroup(f, m.intent)) return;
+      if (m.intent === 'guess' && !doneOf(f)) return;   // a team-up is between people who finished the quiz
+      if (across.some((x) => blocked(x, f) || matches.has(pairKey(x, f)))) return;
+      for (const x of across) sameTime(m, makePair(f, x, m.intent, { group: groupOf(m), number: m.number, spot: m.spot }));
+      side.push(f);
+      inIt.add(f);
+    });
+    return m;
+  }
+
+  /** Four letters for a friend to type: new ones each time, good for DUO_CODE_MS. */
+  function duoCode(id) {
+    if (!people.has(id) || duos.has(id) || benched.has(id)) return false;
+    for (const [c, x] of [...duoCodes]) if (x.id === id || now() - x.at > DUO_CODE_MS) duoCodes.delete(c);
+    duoCodes.set(newCode(duoCodes), { id, at: now() });
+    return true;
+  }
+
+  /** A friend's letters typed: both phones show one number, for the one whose letters they are to say yes to. */
+  function duoType(id, code) {
+    if (!people.has(id) || duos.has(id) || benched.has(id)) return false;
+    const mine = (duoTries.get(id) ?? []).filter((t) => now() - t < DUO_TRIES_MS);
+    if (mine.length >= DUO_TRIES) return false;
+    duoTries.set(id, [...mine, now()]);
+    const said = duoCodes.get(cleanCode(code));
+    if (!said || said.id === id || now() - said.at > DUO_CODE_MS || !people.has(said.id) || duos.has(said.id) || blocked(said.id, id)) return false;
+    duoCodes.delete(cleanCode(code));
+    for (const [k, a] of [...duoAsks]) if ([a.to, a.from].some((x) => x === id || x === said.id)) duoAsks.delete(k);
+    const number = randomInt(10, 100);
+    duoAsks.set('d' + nextDuo++, { to: said.id, from: id, number, at: now() });
+    return true;
+  }
+
+  const duoAskOf = (id) => [...duoAsks].find(([, a]) => (a.to === id || a.from === id) && now() - a.at <= DUO_ASK_MS) ?? null;
+
+  /** The one whose letters were typed says whether it is their friend; either one may call it off. */
+  function duoSay(id, askId, yes) {
+    const a = duoAsks.get(askId);
+    if (!a || now() - a.at > DUO_ASK_MS || (a.to !== id && a.from !== id)) return false;
+    if (yes && a.to !== id) return false;
+    duoAsks.delete(askId);
+    if (!yes) return true;
+    if (!people.has(a.from) || duos.has(a.from) || duos.has(a.to) || blocked(a.from, a.to)) return false;
+    duos.set(a.to, a.from);
+    duos.set(a.from, a.to);
+    return true;
+  }
+
+  /** Not together any more, said by either one. Meetings already made stay as they are. */
+  function duoEnd(id) {
+    const f = duos.get(id);
+    if (!f) return false;
+    duos.delete(id);
+    duos.delete(f);
+    duoWords.delete(id);
+    duoWords.delete(f);
+    duoPoints.delete(id);
+    duoPoints.delete(f);
+    return true;
+  }
+
+  /**
+   * A word between two who came together: are you ok, all good, come and find me, wait for me, or I'm heading off. Only the latest from each is kept,
+   * for the night, and nobody else is told. One every DUO_WORD_MS from each. True when it was said.
+   */
+  function duoWord(id, word) {
+    const f = duos.get(id);
+    if (!f || !people.has(f) || !DUO_WORDS.includes(word) || benched.has(id)) return false;
+    if (now() - (duoWords.get(id)?.at ?? -Infinity) < DUO_WORD_MS) return false;
+    duoWords.set(id, { word, at: now() });
+    return true;
+  }
+
+  /** Where the two go if they lose each other, picked by either and seen by both; an empty one takes it back. */
+  function duoPoint(id, spot) {
+    const f = duos.get(id);
+    if (!f || benched.has(id) || (spot && !openSpots().includes(spot)) || (duoPoints.get(id) ?? '') === spot) return false;
+    for (const x of [id, f]) if (spot) duoPoints.set(x, spot); else duoPoints.delete(x);
+    return true;
+  }
+
+  /** What a phone knows of its own two: the friend's name and whether they are here, the letters, or the number to check. */
+  function duoFor(id) {
+    const f = duos.get(id);
+    if (f) return { with: people.get(f)?.name || metName.get(f) || '', here: people.has(f),
+      // The last word from them, and from you: 'ok?', 'good' or 'come'. With 'come', the area they are in, as they asked,
+      // for DUO_AT_MS: long enough to walk over, and never for the rest of the night.
+      ...(duoWords.has(f) ? { word: { ...duoWords.get(f), ...(duoWords.get(f).word === 'come' && now() - duoWords.get(f).at < DUO_AT_MS ? { band: people.get(f)?.band ?? null } : {}) } } : {}),
+      ...(duoWords.has(id) ? { said: duoWords.get(id) } : {}),
+      ...(duoPoints.has(id) ? { point: duoPoints.get(id), ...(findOf(duoPoints.get(id)) ? { find: findOf(duoPoints.get(id)) } : {}) } : {}) };
+    const ask = duoAskOf(id);
+    if (ask) return { ask: ask[0], number: ask[1].number, mine: ask[1].to === id };
+    const code = [...duoCodes].find(([, x]) => x.id === id && now() - x.at <= DUO_CODE_MS);
+    return code ? { code: code[0], until: code[1].at + DUO_CODE_MS } : null;
   }
 
   /**
@@ -1301,6 +1443,7 @@ export function createRoom({
     if (blocks.get(viewer)?.has(t)) return true;   // said again by a phone opened anew: done once, and what it left stays as it is
     if (!blocks.has(viewer)) blocks.set(viewer, new Set());
     blocks.get(viewer).add(t);
+    if (duos.get(viewer) === t) duoEnd(viewer);   // not together any more, so neither is told where the other is
     const m = matches.get(pairKey(viewer, t));
     if (m) ended.set(m.id, { a: m.a, b: m.b });
     // Still looking for each other, and only the two of them: to the one blocked it reads as any other CAN'T MAKE IT, so
@@ -2149,6 +2292,7 @@ export function createRoom({
       me: {
         armed: me.armed, invisible: me.invisible, was: me.invisible ? comeBackTo(me) : null, practice: practises(id), pick: me.pick, band: seenBand(id), name: me.name, clip: me.clip?.ref ?? null, ...(b.danced.from.get(id)?.size ? { backs: b.danced.from.get(id).size } : {}), clipKind: me.clip ? clipKind(me.clip.ref) : null,
         look: looks.get(id) ?? '',
+        duo: duoFor(id),
         rev: me.rev, seq: me.seq, by: me.by, fresh: me.by === 'relay', benched: benched.has(id),
         ...(wiped.has(id) ? { wiped: wiped.get(id) } : {}),
         ...(watching.has(id) ? { watch: watching.get(id).map((card) => ({ card, on: anyOn(card) })) } : {}),
@@ -2288,6 +2432,7 @@ export function createRoom({
       plans: plans.map((x) => ({ ...x })),
       finds,
       benched: [...benched],
+      duos: [...duos], duoPoints: [...duoPoints],
       taken: [...taken],
       card: card ? { fields: { ...card.fields }, lat: card.lat, lon: card.lon, at: card.at, wrong: { ...card.wrong }, hidden: card.hidden } : null,
       answers: [...answers],
@@ -2298,7 +2443,7 @@ export function createRoom({
   }
 
   return {
-    showFor, endTimers, takeBack, others,
+    showFor, endTimers, takeBack, others, duoCode, duoType, duoSay, duoEnd,
     finish, admit, note, askMove, answerMove, setLook,
     join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, unblock, knows, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
     /** The opener as staff named it ({ track, at }), or null. */
