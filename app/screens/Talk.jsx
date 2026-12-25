@@ -1,7 +1,8 @@
-import { LANGS, langNow } from '../i18n/index.js';
+import { LANGS, langNow, langTag, lineIn } from '../i18n/index.js';
 import { useEffect, useState } from 'react';
 import { BIG, HUE, TALK } from '../copy.js';
 import { holdScreen, reducedMotion } from '../lib/device.js';
+import { hushAloud, sayAloud, voiceFor, whenVoices } from '../lib/aloud.js';
 import { NOTE_MAX } from '../lib/talk.js';
 import { hhmm } from '../lib/phase.js';
 import { Back } from '../ui.jsx';
@@ -44,6 +45,28 @@ export function Talk({ talk, hue, onSend }) {
         <button type="submit" className="send" disabled={!text.trim()}>{TALK.send}</button>
       </form>
     </section>
+  );
+}
+
+/** A line on the whole screen, `ours` in the language the reader picked and anything else as it was typed. A tap puts it down. */
+export function Shown({ text, ours, read, onDown }) {
+  useEffect(() => holdScreen(), []);
+  const [, setVoices] = useState(0);
+  useEffect(() => whenVoices(() => setVoices((n) => n + 1)), []);
+  useEffect(() => hushAloud, []);   // put down, it stops talking
+  // The longer the words, the smaller they are set, so that all of them are on the screen.
+  const n = [...text].length;
+  const size = n <= 12 ? 'xl' : n <= 30 ? 'l' : 'm';
+  const spoken = ours ? read : /\p{Script=Han}/u.test(text) ? (langNow() === 'hant' ? 'hant' : 'zh') : 'en';
+  const words = lineIn(ours ? read : 'en', text);
+  return (
+    <>
+      <button type="button" className="bigwords" data-size={size} onClick={onDown}>
+        <span className="said" role="status" translate="no" lang={ours ? langTag(read) : undefined}>{words}</span>
+        <span className="micro">{BIG.down}</span>
+      </button>
+      {voiceFor(spoken) ? <button type="button" className="aloud" onClick={() => sayAloud(words, spoken)}>{BIG.aloud}</button> : null}
+    </>
   );
 }
 

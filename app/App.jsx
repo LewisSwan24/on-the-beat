@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
 import { friendQuiet } from '../relay/calls.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
-import { ABOUT, ASK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, TELL, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
+import { INFO_TOPICS, WAIT_LEVELS, WAIT_PLACES, waitsNow } from '../relay/venue-info.js';
+import { ABOUT, ASK, BACK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, HANDED, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, QUIET_SET, PAUSED, REPORT, REPORTS, SEEN, SETTINGS, START, TELL, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
-import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
+import { setHush, battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
 import { FOLLOW_SAY, follow, intentFor, nextSeq, tapMessage } from './lib/follow.js';
 import { restoreTaps } from './lib/guide.js';
-import { matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './lib/found.js';
+import { lastKnownMeeting, matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './lib/found.js';
 import { connect } from './lib/net.js';
 import { openerArrived, openerNews } from './lib/opener.js';
 import { noticeArrived, showWith, timesArrived } from './lib/venue.js';
@@ -39,7 +40,7 @@ import { Pick, Wall } from './screens/Song.jsx';
 import { Quiz, Teams } from './screens/Guess.jsx';
 import { PHOTO_MAX } from './lib/pose.js';
 import { Camera, Floor } from './screens/Dance.jsx';
-import { Finish, Leaving, Match, Mate, Packed, Quiet, Thanks, Tonight } from './screens/Met.jsx';
+import { Finish, Leaving, Match, Mate, Packed, PausedPage, Quiet, Thanks, Tonight } from './screens/Met.jsx';
 import { Cta, Others, Sheet, focusHead } from './ui.jsx';
 import { talkFor, wroteToMe } from './lib/talk.js';
 import { firstScreen } from './lib/onboard.js';
@@ -47,11 +48,13 @@ import { applyLooks } from './lib/looks.js';
 import { langNow, tr } from './i18n/index.js';
 import { inviteUrl, shareWords } from './lib/invite.js';
 import { Reports } from './screens/Reports.jsx';
+import { isReady, noticeText } from './lib/notices.js';
 import { tonightList } from './lib/tonight.js';
 import { Menu } from './screens/Menu.jsx';
 import { Recent } from './screens/Recent.jsx';
 import { RECENT_KEPT, toastMs } from './lib/toast.js';
 import { Rehearse } from './screens/Rehearse.jsx';
+import { Loud } from './screens/Loud.jsx';
 import { Invite } from './screens/Invite.jsx';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
@@ -293,6 +296,8 @@ export default function App() {
   // Asked to be left alone while the headline plays: the phone does not buzz and the wristband makes no sound.
   const hushed = s.looks.hush && phase === 'HEADLINE' && hasTimes(show);
   aloudNow.current = { on: s.looks.speak, quiet: hushed || !!view.quietSet };
+  setHush(hushed || !!view.quietSet);   // and for everyone during a quiet set the venue called
+  const soundOn = s.bandSound && !hushed;
   const soundSaid = useRef(soundOn);
   // The wristband, as the relay last said — or, before it has said, as this phone remembers.
   const bandId = night?.state?.wristband || null;
@@ -418,7 +423,8 @@ export default function App() {
     // A page load says nothing new (§3): what this phone holds is kept, and re-said only as again copies.
     const st = night.state || {};
     const seq = st.seq ?? 0;
-    n.keep('sound', { t: 'sound', on: s.bandSound });
+    soundSaid.current = soundOn;
+    n.keep('sound', { t: 'sound', on: soundOn });
     n.keep('beat', { t: 'beat', on: s.bandBeat });
     n.keep('between', { t: 'between', on: s.between });
     n.keep('justTwo', { t: 'justTwo', on: s.justTwo });
@@ -452,6 +458,13 @@ export default function App() {
   useEffect(() => {
     net.current?.say('profile', { t: 'profile', name: s.name, contact: s.contact });
   }, [s.name, s.contact]);
+
+  // The wristband's sound: the person's own switch, and off while the headline plays for someone who asked for that.
+  useEffect(() => {
+    if (soundSaid.current === soundOn) return;
+    soundSaid.current = soundOn;
+    net.current?.say('sound', { t: 'sound', on: soundOn });
+  }, [soundOn]);
 
   // The address is only a way in: the app lives at /, and a back gesture must
   // never walk into a pairing code that has since been used.
@@ -637,6 +650,8 @@ export default function App() {
     if (!step) return;
     setNightState(step.patch);
     update((prev) => store.addEvent(prev, 'notice', step.event, view.notice.at));
+    speakOut(noticeText(view.notice), { urgent: !!view.notice.loud });
+    if (view.notice.loud) { buzz('loud', { urgent: true }); return; }   // its own screen, below
     say(step.say);
     buzz('news');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1286,6 +1301,15 @@ export default function App() {
     note(WIPED);
   }, [wipedAt]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The venue asks for its wristbands: said once an ask, and kept on Home until this one is unpaired.
+  const backAt = view.me?.wristband?.back?.at ?? 0;
+  useEffect(() => {
+    if (!backAt || night?.state?.backSeen === backAt) return;
+    setNightState({ backSeen: backAt });
+    note(BACK.said);
+    buzz('news');
+  }, [backAt]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // The wristband has not been heard from for two minutes: said once each time, in case it is not on the wrist any more.
   const bandLost = !!bandShown?.offline && inRoom;
   useEffect(() => { if (bandLost) { note(BAND_OFF.lost); buzz('news'); } }, [bandLost]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -1436,6 +1460,8 @@ export default function App() {
 
   // GOOD TO KNOW: what the venue's staff wrote for whoever looks. Nothing written, nothing offered.
   const info = view.info ?? [];
+  const handed = view.handed ?? [];
+  const waits = waitsNow(view.waits, now.getTime());
   const earlier = view.earlier ?? [];   // notices another has taken the place of
   const timesSheet = () => setSheet({
     title: BY_CLOCK.title, sub: view.times ? BY_CLOCK.moved : BY_CLOCK.sub, close: 'Close',
@@ -1687,7 +1713,9 @@ export default function App() {
       body = <Scan onCode={(code) => { back(); pairWith(code); }} onType={back} onBack={back} />;
       break;
     case 'home':
-      body = <Home show={show} phase={phase} progress={show ? nightProgress(show, now) : null} line={line} armed={invisible ? null : armed} open={view.cards} resting={view.resting} onRest={say} ci={ci} setCi={setCi}
+      body = <Home cut={cutOff && inRoom ? { meet: lastKnownMeeting(view.me ? view.matches : null, keptWithout(night?.matches, blockedHere), now.getTime()) } : null} show={show} phase={phase} progress={show ? nightProgress(show, now) : null} line={line} armed={invisible ? null : armed} open={view.cards} resting={view.resting} onRest={say} ci={ci} setCi={setCi}
+        until={view.me?.until} onShowFor={showFor} busy={view.busy} onTimes={hasTimes(show) ? timesSheet : null} onInfo={info.length || earlier.length || waits.length || handed.length ? infoSheet : null} quietSet={!!view.quietSet} back={view.me?.wristband?.back ?? null} onBack={unpair} asList={s.looks.list}
+        help={helpShown} onHelp={helpSheet} onHelpOver={helpOver}
         notice={notice} onHideNotice={() => setNightState({ noticeHidden: notice.at })}
         band={bandShown} onBand={() => (paired ? bandSheet() : go('pair'))}
         onArm={(id) => (id === 'finish' ? go('finish') : arm(armed === id ? null : id))} onOpen={(id) => go(cardOf(id).open)} onHow={() => go('menu')} dot={waveDot ? 'hi' : null}
@@ -1752,7 +1780,9 @@ export default function App() {
     case 'guide': body = <Practice view={view} onEnd={endPractice} onTest={() => net.current?.send({ t: 'testLight' })} />; break;
     case 'band-guide': body = <BandGuide onBack={back} onPractise={bandId ? startPractice : null} />; break;
     case 'quiet':
-      body = <Quiet paired={paired} onBackOn={backOn} onBlock={quietBlock} onReport={quietReport} onLeft={leaveSheet} />;
+      body = <Quiet paired={paired} onBackOn={backOn} onBlock={quietBlock} onReport={quietReport} onLeft={leaveSheet}
+        benched={!!view.me?.benched} help={helpShown} onHelp={helpSheet} onHelpOver={helpOver}
+        onInfo={info.length || earlier.length || waits.length || handed.length ? infoSheet : null} onAsk={team ? askSheet : null} onTimes={hasTimes(show) ? timesSheet : null} />;
       break;
     case 'leaving': body = <Leaving offline={status !== 'live'} />; break;
     case 'finish': body = <Finish matches={view.matches} onBack={back} onAsk={(m) => sayFinish(m, 'ask')} />; break;
@@ -1776,11 +1806,12 @@ export default function App() {
     <div className={'app' + (invisible ? ' quiet' : '')}>
       <div ref={stageRef} className="stage">
         {body}
-        {barFor && !invisible ? (
+        {barFor && !invisible && !packed && !paused ? (
           <Bar label={barFor.label} hue={barFor.off ? null : barHue} off={barFor.off} dot={!!barFor.dot} onTap={barFor.tap}
             onTonight={() => go('tonight')} onNotNow={notNow} />
         ) : <div className="tail" />}
       </div>
+      {view.notice?.loud && night?.state?.loudSeen !== view.notice.at ? <Loud notice={view.notice} onSeen={() => { setNightState({ loudSeen: view.notice.at }); net.current?.send({ t: 'loudSeen', at: view.notice.at }); }} /> : null}
       {checkSheet || joinSheet || sheet ? <Sheet sheet={checkSheet || joinSheet || sheet}
         onClose={checkSheet ? () => answerCheck(false) : joinSheet ? () => admit('no') : closeSheet} screenRef={stageRef} /> : null}
       {toast ? (

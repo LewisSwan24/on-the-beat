@@ -166,6 +166,8 @@ export const HOW = {
 
 /** The poster a venue puts up (/poster/<venue>): what this is, how to play, and the code into the app. */
 export const POSTER = {
+  paused: 'paused by the venue for now. follow the staff.',
+  stop: 'Please follow the staff here',
   title: 'ON THE BEAT!',
   tag: 'Your companion to discover music friends',
   steps: [
@@ -193,6 +195,17 @@ export const GOODNIGHT = {
   tonight: 'Keep in touch',
   tonightSub: 'everyone you met tonight is on your night. a way to reach each other is shared only when you both keep it.',
   stay: 'Not going yet',
+};
+
+/** The room holds as many as the relay can (PEOPLE_MAX): said at the door, and tried again without a tap. */
+/** THE APP IS PAUSED: the venue's team stopped it for now. */
+export const PAUSED = {
+  title: 'The venue has paused the app',
+  sub: 'follow what the staff here tell you. don’t go to a meeting spot now.',
+  meeting: 'your meeting waits. the other person sees this page too.',
+  back: 'you are on nobody’s list. it goes on by itself when the team lets it.',
+  friend: 'The friend you came with',
+  on: 'the app is on again.',
 };
 
 /** Five seconds or a pose sent with no signal. */
@@ -605,6 +618,9 @@ export const EARLIER = 'Said earlier tonight';
 /** HOW LONG THE WAIT IS, as the venue's staff last said (relay/venue-info.js). */
 export const WAITS = { title: 'How long the wait is', at: (at) => 'said at ' + at };
 
+/** HANDED IN: lost things that are with the venue's team. */
+export const HANDED = { title: 'Handed in tonight', how: 'Yours? Ask the venue team, and say what only you would know about it.' };
+
 export const INFO = { title: 'Good to know here', sub: 'from the venue’s own team.' };
 
 export const REPORT = {
@@ -671,6 +687,9 @@ export const REPORTS = {
   quoted: 'with what they wrote to you.',
   added: 'added. the team sees it with your report.',
 };
+
+/** An important notice: the whole screen of every phone at the venue (app/screens/Loud.jsx). */
+export const LOUD = { from: 'IMPORTANT FROM THE VENUE', seen: 'I’VE READ IT' };
 
 /** GET HELP: the venue's team comes to the person who asked. Only where a venue has a team (view.team). */
 export const HELP = {
@@ -747,6 +766,22 @@ export const BENCHED = {
   title: "You're off the app tonight.",
   sub: 'The venue team took you off after a report. Nobody here sees you, and your cards stay off.',
   talk: 'If you think it is a mistake, talk to a member of staff.',
+};
+
+/** How the app looks on this phone (app/lib/looks.js). */
+/** The venue asks for its wristbands back. */
+export const BACK = {
+  title: 'PLEASE HAND YOUR WRISTBAND IN',
+  where: (place) => 'Hand it in: ' + place,
+  any: 'Any member of staff can take it.',
+  done: 'I’M HANDING IT IN',
+  said: 'the venue asks for its wristband back.',
+};
+
+/** A quiet set, called by the venue's staff for everyone here. */
+export const QUIET_SET = {
+  line: 'quiet set: phones don’t buzz, and wristbands are dim and silent.',
+  said: 'the venue asks for quiet. your phone won’t buzz until it’s over.',
 };
 
 /** What the phone says by itself about the show (app/lib/nudge.js). */

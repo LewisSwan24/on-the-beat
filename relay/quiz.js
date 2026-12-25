@@ -4,6 +4,9 @@
 
 import { createHash } from 'node:crypto';
 
+import { FACT_MAX, OPTION_MAX, QUIZ_DEAL, QUIZ_MAX, Q_MAX } from './quiz-size.js';
+
+export { QUIZ_DEAL, QUIZ_MAX };
 
 const text = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 

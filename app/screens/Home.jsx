@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FINISH_CARD, HUE, INFO, MENU, NO_SIGNAL, SHOW, BY_CLOCK, WHERE, deck as deckOf, hueVars, matchName, spotShort } from '../copy.js';
+import { BACK, FINISH_CARD, HUE, INFO, MENU, NO_SIGNAL, QUIET_SET, SHOW, BY_CLOCK, WHERE, deck as deckOf, hueVars, matchName, spotShort } from '../copy.js';
 import { DEFAULT_TIMES, PHASES, hhmm, whereLine } from '../lib/phase.js';
 import { whenSaid } from '../lib/meetplan.js';
 import { wrongLine } from '../lib/where.js';
+import { isReady, noticeText } from '../lib/notices.js';
 import { HelpLine, Icon } from '../ui.jsx';
 import { bandLine } from './Band.jsx';
 
@@ -30,7 +31,7 @@ function Notice({ notice, onHide }) {
     <div className="notice" role="status">
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="micro" style={{ color: 'var(--warn)' }}>FROM THE VENUE · {hhmm(notice.at)}</div>
-        <div className="body notice-text">{notice.text}</div>
+        <div className="body notice-text" translate={isReady(noticeText(notice)) ? undefined : 'no'}>{noticeText(notice)}</div>
       </div>
       <button type="button" className="icon-btn" onClick={onHide} aria-label="Put the notice away">
         <Icon name="cancel" size={20} />
@@ -151,6 +152,16 @@ export function Home({ cut = null, onTimes, show, phase, progress, line, armed, 
             </div>
           </div>
         ) : null}
+        {back ? (
+          <div className="notice" role="status">
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="micro" style={{ color: 'var(--warn)' }}>{BACK.title}</div>
+              <div className="body notice-text">{back.where ? BACK.where(back.where) : BACK.any}</div>
+            </div>
+            <button type="button" className="btn-s" onClick={onBack}>{BACK.done}</button>
+          </div>
+        ) : null}
+        {quietSet ? <span className="small quiet-set" role="status">{QUIET_SET.line}</span> : null}
         {onInfo ? <button type="button" className="small where-btn info-btn" onClick={onInfo}>{INFO.title} ›</button> : null}
         {away ? <Away away={away} show={show} onNearby={onNearby} onHere={onHere} /> : null}
         {help ? <HelpLine help={help} onHelp={onHelp} onOver={onHelpOver} /> : null}

@@ -592,6 +592,7 @@ h1 { margin: 0; font-weight: 400; }
 .loud .said { font-family: var(--sans); font-weight: 700; font-size: clamp(30px, 10vw, 54px); line-height: 1.12; overflow-wrap: anywhere; }
 .loud button { min-height: 60px; border: 0; border-radius: 18px; background: #000; color: #fff; font: 700 18px/1.2 var(--sans); letter-spacing: .04em; cursor: pointer; }
 .loud button:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+@media (forced-colors: active) { .loud button { border: 2px solid ButtonText; } }
 button.nowline { display: block; text-align: left; width: 100%; min-height: 44px; border: 0; background: none; cursor: pointer; }
 button.nowline:focus-visible { outline: 2px solid var(--hi); outline-offset: -2px; border-radius: 12px; }
 .bytime { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }

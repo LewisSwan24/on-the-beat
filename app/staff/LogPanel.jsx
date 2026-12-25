@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CARDS } from '../../relay/cards.js';
+import { INFO_TOPICS, WAIT_PLACES } from '../../relay/venue-info.js';
 
 const FIRST = 6;   // shown before SHOW ALL
 

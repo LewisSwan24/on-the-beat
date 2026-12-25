@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ASK, BENCHED, BIG, BY_CLOCK, DUO, FINISH, HELP, HUE, INFO, JOIN, LOOK, MEET, NIGHT, PACKED, PLAN, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
+import { ASK, BENCHED, BIG, BY_CLOCK, DUO, FINISH, HELP, HUE, INFO, JOIN, LOOK, MEET, NIGHT, PACKED, PAUSED, PLAN, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
 import { alsoLine, finishRows } from '../lib/group.js';
 import { reducedMotion } from '../lib/device.js';
 import { scoreText } from '../lib/guess.js';
@@ -375,6 +375,26 @@ export function Leaving({ offline }) {
         <Icon name="logout" size={40} color="#6E6D77" style={{ marginBottom: 8 }} />
         <h1 className="h1">Leaving…</h1>
         <span className="lede muted">{offline ? 'You’ll be taken out as soon as there’s signal.' : 'Taking you out of the room.'}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The venue's team paused the app: nothing here to do but what they say, get help, or find the friend they came with. */
+export function PausedPage({ meeting, help, onHelp, onHelpOver, onFriend }) {
+  return (
+    <div className="scr tall">
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }} role="status">
+        <Icon name="cancel" size={40} color="var(--warn)" style={{ marginBottom: 8 }} />
+        <h1 className="h1">{PAUSED.title}</h1>
+        <span className="lede">{PAUSED.sub}</span>
+        {meeting ? <span className="body muted">{PAUSED.meeting}</span> : null}
+        <span className="body muted">{PAUSED.back}</span>
+        {help ? <HelpLine help={help} onHelp={onHelp} onOver={onHelpOver} /> : null}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBottom: 20 }}>
+        {onFriend ? <Cta plain onClick={onFriend}>{PAUSED.friend}</Cta> : null}
+        {help ? null : <button type="button" className="ghost" style={{ color: 'var(--stop)' }} onClick={onHelp}>{HELP.row}</button>}
       </div>
     </div>
   );

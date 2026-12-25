@@ -26,6 +26,7 @@ import { heldOf, partFrame } from './parts.js';
 import { checkCode, entryPrint, isEntry } from './staff.js';
 import { openClips, openNight } from './store.js';
 import { createPusher, isPushService, loadKeys, subscriptionOf } from './push.js';
+import { houseFault, houseOf, withoutHouse } from './house.js';
 import { quizFault, quizOf, withoutQuiz } from './quiz.js';
 
 export const WS_PATH = '/api/ws';
@@ -62,11 +63,17 @@ const ADDRESS_TRIES = 20;             // pairing attempts one address may make i
 const HEX32 = /^[a-f0-9]{32}$/;
 const AIR = /^[a-f0-9]{12}$/;         // a wristband's radio: its Wi-Fi MAC, new every boot
 const HEARD_MAX = 16;                 // the most bands one report may name
+// Every wristband during a quiet set, whatever its person's own switches say: they are back when it ends.
+const HUSHED = { sound: false, beat: false, calm: true, dimmer: true };
 const TELL_TICK_MS = 20_000;
 const TELL_GAP_MS = 1000;             // a phone hands over its subscription at most this often
 const NEAR_TICK_MS = 5000;            // how often each room works out who is near whom
 const PUSH_GAP_MS = 100;              // a room's views go out at most this often: a burst of changes is one push
 const PUSH_SLACK = 4;                 // and a room waits this many times what its pushes cost, so pushing is a quarter of the relay's time at most
+const HELP_ROOM = 20;                 // people let into a full room because they ask for the venue's team
+const LOUD_MS = 30_000;               // an important notice is heard on a wristband through a quiet set for this long
+const TRY_ALERT_MS = 10_000;          // staff try the alert at most this often a venue
+const POCKET_MS = 4000;               // a phone nobody is looking at is caught up at most this often
 const PUSH_GAP_MAX_MS = 2000;         // however much a push costs, a room's views are never held longer than this
 const ONCE_KEPT = 4000;              // the newest actions a room remembers having done, so that one said again is not done twice
 const FRAMES_AT_ONCE = 40;            // frames one socket may send at once: far past a reconnect's burst
@@ -187,6 +194,14 @@ const quizChecked = (s, say, file) => {
   return withoutQuiz(s);
 };
 
+/** A show with its own facts (house.js), or with none of them: one that breaks a rule drops them all and is said, and the show stands. */
+const houseChecked = (s, say, file) => {
+  const fault = houseFault(s, s.spots?.length ? s.spots : SPOTS);
+  if (!fault) return s;
+  say(`shows: the venue's own facts for "${shown(s.id)}" in ${file} dropped: ${plain(fault)}`);
+  return withoutHouse(s);
+};
+
 /** A shows file's entries as { all }, or why there are none as { why }. A byte order mark a Windows editor left is not a fault. */
 function readShowsFile(file) {
   let text;
@@ -206,7 +221,7 @@ function readShowsFile(file) {
 
 /** Tonight's shows, as the venue team wrote them. A venue nobody listed still gets a room. Never complains: chooseShows says what is wrong. */
 export function loadShows(file) {
-  return (readShowsFile(file).all ?? []).filter((s) => !showFault(s)).map((s) => quizChecked(s, () => {}, file));
+  return (readShowsFile(file).all ?? []).filter((s) => !showFault(s)).map((s) => houseChecked(quizChecked(s, () => {}, file), () => {}, file));
 }
 
 /**
@@ -222,7 +237,7 @@ export function chooseShows(file, bundled, say = (line) => console.log(line)) {
   (read.all ?? []).forEach((s, i) => {
     const fault = showFault(s);
     if (fault) say(`shows: entry ${i + 1} of ${file} dropped: ${fault}`);
-    else kept.push(quizChecked(s, say, file));
+    else kept.push(houseChecked(quizChecked(s, say, file), say, file));
   });
   if (kept.length) {
     say(`shows: ${kept.length} from ${file}`);
@@ -327,16 +342,17 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   // the relay: a bad file is said in the log and never leaves the relay with none (docs/show-night.md).
   const shows = chooseShows(showsFile ?? process.env.SHOWS, join(here, 'relay', 'shows.json'));
   // A quiz's answers stay here: the list phones are given never carries one (docs/superpowers/specs/2026-10-13-lets-guess-design.md §1).
-  const showsJson = JSON.stringify(shows.map(withoutQuiz));
+  const listed = (s) => withoutHouse(withoutQuiz(s));
+  const showsJson = JSON.stringify(shows.map(listed));
   // The venue list as phones are given it: a venue whose staff moved tonight's times lists them as moved.
   const showsNow = () => {
     let moved = false;
     const list = shows.map((s) => {
       const t = rooms.get(s.id)?.room.times();
-      if (!t) return withoutQuiz(s);
+      if (!t) return listed(s);
       moved = true;
       const { at: _, ...five } = t;
-      return { ...withoutQuiz(s), ...five };
+      return { ...listed(s), ...five };
     });
     // Then the rooms the people at unlisted gigs made tonight, but not one two of them said is not a real venue.
     const cards = [...rooms.values()]
@@ -356,6 +372,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const out = { id: s.id };
     for (const k of ['act', 'venue', 'doors', 'support', 'break', 'headline', 'end']) if (typeof s[k] === 'string') out[k] = s[k];
     out.here = rooms.get(id)?.room.size() ?? 0;
+    const waits = room?.waits() ?? [];
+    if (waits.length) out.waits = waits;
+    if (room?.paused()) out.paused = true;
     if (staffEntries.has(id)) out.team = true;   // somebody reads its reports: the help sheet is only for such a venue
     return out;
   };
@@ -663,6 +682,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const beat = r?.beat.get(b.person) ?? null;
     const calm = r?.calm.get(b.person) ?? null;
     const waves = view ? r.room.wavesAt(b.person, board) : [];
+    // A band keeps a switch it is not told of, so one that was hushed is told all of them from then on.
+    if (view?.quietSet) b.hushed = true;
+    const own = view?.quietSet && !(view.notice?.loud && now - view.notice.at < LOUD_MS) ? HUSHED : b.hushed ? { sound: sound ?? true, beat: beat ?? true, calm: calm ?? false, dimmer } : { sound, beat, calm, dimmer };
     const text = JSON.stringify({ t: 'show', show: bandShow({ view, battery: b.battery, code: b.code, check: b.pending?.number ?? null, waiting: b.waiting, testUntil: b.testUntil, slow, ...own, waves, next, news, team: staffEntries.has(b.key), now }) });
     // The venue's time goes with a show and never makes one: the band counts on from it.
     if (text !== b.lastShow) { b.lastShow = text; b.ws.send(view ? text.slice(0, -2) + ',"clock":' + minuteOf(clockOf(now)) + '}}' : text); }
@@ -1191,11 +1213,11 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const r = rooms.get(ws.staff.key);
     if (!r?.staff.has(ws)) return;
     const wait = (r.noticeAt ?? -Infinity) + NOTICE_GAP_MS - now();
-    if (m.text.trim() && wait > 0) {
+    if (m.text.trim() && wait > 0 && m.loud !== true) {
       ws.send(JSON.stringify({ t: 'notice', notice: r.room.notice(), wait: Math.ceil(wait / 1000) }));
       return;
     }
-    if (!r.room.setNotice(m.text)) return;
+    if (!r.room.setNotice(m.text, m.zh, m.loud === true)) return;
     if (r.room.notice()) r.noticeAt = now();
     changedBy(r, !m.text.trim() ? 'noticeOff' : m.loud === true ? 'loud' : 'notice', m.text);
   }
@@ -1352,7 +1374,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   /** What staff said for the venue (its opener, notice, times and closed cards), to its staff sockets not yet told it. */
   function saidTo(r, sockets = r.staff) {
     if (!sockets.size) return;
-    const said = { opener: r.room.opener(), notice: r.room.notice(), times: r.room.times(), closed: r.room.closed(), quiz: r.room.hasQuiz() };
+    const said = { devices: signedIn(r).size, opener: r.room.opener(), notice: r.room.notice(), times: r.room.times(), closed: r.room.closed(), quiz: r.room.hasQuiz(), written: r.room.written(), plans: r.room.plans(), board: r.room.teamBoard(), log: r.room.teamLog(), cardPlans: r.room.cardPlans(), waits: r.room.waits(), handed: r.room.handed(), info: r.room.info(), quietSet: r.room.quietSet(), quietNext: r.room.quietNext(), places: r.room.places(), seated: r.room.seated(), paused: r.room.paused(), loudRead: r.room.loudRead(), wristbands: { ...wristbandsOf(r), markers: r.room.markersOut() }, pulse: { ...r.room.pulse(), ...(r.room.size() >= peopleMax ? { full: peopleMax } : {}) } };
     for (const [t, value] of Object.entries(said)) {
       const text = JSON.stringify({ t, [t]: value });
       for (const ws of sockets) {
@@ -1496,15 +1518,22 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (m.t === 'notice') noticeBy(ws, m);
       if (m.t === 'times') timesBy(ws, m);
       if (m.t === 'closed') closedBy(ws, m);
+      if (m.t === 'cardPlan') cardPlanBy(ws, m);
       if (m.t === 'plan') planBy(ws, m);
       if (m.t === 'board') boardBy(ws, m);
       if (m.t === 'tryAlert') tryAlertBy(ws);
       if (m.t === 'info') infoBy(ws, m);
+      if (m.t === 'wait') waitBy(ws, m);
+      if (m.t === 'handed') handedBy(ws, m);
+      if (m.t === 'quietSet') quietBy(ws, m);
       if (m.t === 'reply') replyBy(ws, m);
       if (m.t === 'wipe') wipeBy(ws, m);
       if (m.t === 'places') placesBy(ws, m);
+      if (m.t === 'written') writtenBy(ws, m);
       if (m.t === 'find') findBy(ws, m);
       if (m.t === 'seated') seatedBy(ws, m);
+      if (m.t === 'pause') pauseBy(ws, m);
+      if (m.t === 'bandsBack') backBy(ws, m);
       if (m.t === 'coming' || m.t === 'bench') reportBy(ws, m);
       if (m.t === 'take') takeBy(ws, m);
       if (m.t === 'note') noteBy(ws, m);
@@ -2223,8 +2252,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       const back = clipsBack(saved.rooms);
       built = {
         rooms: saved.rooms.map((e, i) => ({
-          key: String(e.key), room: createRoom({ spots: spotsFor(e.key), quiz: quizFor(String(e.key)), clipKind: (ref) => clipKindOf(String(e.key), ref), now, restore: e.room, ledger: handles, clipKept: (ref) => back[i].has(ref) }),
-          sockets: new Set(), clips: back[i], left: new Map(), heard: new Map(e.heard), sound: new Map(e.sound), beat: new Map(e.beat), staff: new Set(),
+          key: String(e.key), room: createRoom({ spots: spotsFor(e.key), gapAt: () => gapAt(String(e.key)), house: houseOf(shows.find((s) => s.id === String(e.key))), quiz: quizFor(String(e.key)), clipKind: (ref) => clipKindOf(String(e.key), ref), now, restore: e.room, ledger: handles, clipKept: (ref) => back[i].has(ref) }),
         })),
         bands: saved.bands.map((e) => Object.assign(makeBand(String(e.id), null), {
           old: !!e.old, key: e.key, person: e.person, secretHash: e.secretHash, everWs: !!e.everWs,

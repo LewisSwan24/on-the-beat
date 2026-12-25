@@ -3,6 +3,7 @@
 // Both come in every view from the relay, the same for everyone. The phone tells its person once, as a toast; a
 // notice is also kept on Tonight, and the times it draws are the moved ones until staff put them back.
 
+import { noticeText } from './notices.js';
 import { DEFAULT_TIMES } from './phase.js';
 
 const KEYS = Object.keys(DEFAULT_TIMES);
@@ -32,7 +33,8 @@ export function noticeArrived(state = {}, view) {
   if (!view?.me) return null;   // not a view from the room yet
   const n = view.notice;
   if (!n?.text || state.noticeSeen === n.at) return null;
-  return { patch: { noticeSeen: n.at }, event: 'the venue said: ' + n.text, say: 'From the venue: ' + n.text };
+  const words = noticeText(n);
+  return { patch: { noticeSeen: n.at }, event: 'the venue said: ' + words, say: 'From the venue: ' + words };
 }
 
 /**

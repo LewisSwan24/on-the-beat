@@ -4,17 +4,25 @@
 // (docs/superpowers/specs/2026-09-29-staff-push-design.md §1). It shares nothing with the app: all it keeps is
 // tonight's sign-in, in this tab, or on this device once its notifications are on.
 
+import { isOlder } from '../lib/build.js';
 import { DrillPanel } from './DrillPanel.jsx';
+import { HoldPanel } from './HoldPanel.jsx';
+import { StandingPanel } from './StandingPanel.jsx';
+import { standingList } from './standing.js';
 import { LogPanel } from './LogPanel.jsx';
+import { QuizPanel } from './QuizPanel.jsx';
+import { readyList } from './ready.js';
 import { ASK_REPLIES, REPLY_MAX, TEAM_REPLIES, isAsk, isReadyReply } from '../../relay/report-kinds.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectStaff } from './line.js';
 import { REFUSED, byArea, callOf, calledOff, freshIds, isRepeated, isUrgent, leftOut, kindLine, openCards, shownBy, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
 import { NOTICE_TAG, NOTIFY_WORDS, fromB64u, sameKey, startState } from './notify.js';
-import { LANGS, langTag, setLang } from '../i18n/index.js';
+import { LANGS, langNow, langTag, setLang, tr } from '../i18n/index.js';
+import { READY_LOUD, READY_NOTICES, isReady, noticeToSend } from '../lib/notices.js';
 import { holdScreen } from '../lib/device.js';
 import { fiveOf, inOrder, shiftFrom } from '../lib/venue.js';
 import { CARDS } from '../../relay/cards.js';
+import { HANDED_MAX, HANDED_TEXT, INFO_MAX, INFO_TOPICS, WAIT_LEVELS, WAIT_PLACES, waitsNow } from '../../relay/venue-info.js';
 import { TIME_NAMES } from '../lib/phase.js';
 
 const SESSION = 'otb:staff';   // { venue, token }: in sessionStorage, or in localStorage once notifications are on
@@ -150,19 +158,31 @@ const NOTICE_MAX = 140;
  */
 const Said = ({ children }) => <span className="sr-only" role="status">{children}</span>;
 
-function NoticePanel({ notice, wait, onSend }) {
+function InChinese({ text, zh, onChange }) {
+  if (!text.trim() || isReady(noticeToSend(text.trim()))) return null;   // a ready line is in both already
+  return (
+    <>
+      <input className="staff-input" value={zh} lang="zh-Hans" onChange={(e) => onChange(e.target.value.slice(0, NOTICE_MAX))} aria-label="The same in Chinese" placeholder="The same in Chinese, if you can" autoComplete="off" />
+      <span className="small">Phones that read Chinese show this one. Left empty, they show the line above as it is.</span>
+    </>
+  );
+}
+
+function NoticePanel({ notice, read, wait, onSend }) {
   const [text, setText] = useState('');
+  const [zh, setZh] = useState('');
+  const [loud, setLoud] = useState(false);
   const sent = useRef(null);
   // The field empties once the relay has the words: a notice sent too soon keeps them for another try.
   useEffect(() => {
-    if (notice && notice.text === sent.current) { setText(''); sent.current = null; }
+    if (notice && notice.text === sent.current) { setText(''); setZh(''); setLoud(false); sent.current = null; }
   }, [notice]);
   const send = (e) => {
     e.preventDefault();
     const t = text.replace(/\s+/g, ' ').trim();
     if (!t) return;
-    sent.current = t;
-    onSend(t);
+    sent.current = noticeToSend(t);
+    onSend(sent.current, isReady(sent.current) ? '' : zh.trim(), loud);
   };
   return (
     <section className="staff-opener staff-notice" aria-label="Notice">
@@ -170,17 +190,27 @@ function NoticePanel({ notice, wait, onSend }) {
       <Said>{notice ? 'On every phone: ' + notice.text : ''}</Said>
       {notice ? (
         <div className="staff-line" style={{ justifyContent: 'space-between' }}>
-          <span className="body">On every phone: <strong>{notice.text}</strong> <span className="small">since {timeOf(notice.at)}</span></span>
+          <span className="body">On every phone: <strong translate={isReady(notice.text) ? undefined : 'no'}>{notice.text}</strong>{notice.zh ? <> · <strong translate="no" lang="zh-Hans">{notice.zh}</strong></> : null} <span className="small">since {timeOf(notice.at)}</span></span>
           <button type="button" className="btn-s" onClick={() => onSend('')}>TAKE DOWN</button>
         </div>
       ) : (
         <p className="small">A short line every phone at the venue sees: a delay, a closed exit, the last train.</p>
       )}
+      {notice?.loud && read ? <p className="body"><span>Read on</span> <strong className="tnum">{countOf(read.read)}</strong> <span>of the phones here:</span> <span className="tnum">{countOf(read.here)}</span></p> : null}
+      {notice?.loud ? <p className="small staff-error">It fills the screen of everyone who arrives too, and holds back the notices planned for later. Take it down when it is over.</p> : null}
       <form className="staff-form" onSubmit={send}>
+        <div className="staff-tracks">
+          {(loud ? READY_LOUD : READY_NOTICES).map((t) => <button key={t} type="button" className="btn-s" aria-pressed={text === tr(t)} onClick={() => setText(tr(t))}>{t}</button>)}
+        </div>
         <input className="staff-input" value={text} onChange={(e) => setText(e.target.value.slice(0, NOTICE_MAX))}
           placeholder="Headline is 20 minutes late" aria-label="The notice" autoComplete="off" />
+        <InChinese text={text} zh={zh} onChange={setZh} />
+        <label className="staff-line">
+          <input type="checkbox" checked={loud} onChange={(e) => setLoud(e.target.checked)} />
+          <span className="small"><strong>Important:</strong> <span>fills every phone until it is read, and gets through a quiet set. For safety only, and never instead of an announcement: not everyone has the app.</span></span>
+        </label>
         <div className="staff-line" style={{ justifyContent: 'space-between' }}>
-          <button type="submit" className="btn-s" disabled={!text.trim()}>{notice ? 'SEND INSTEAD' : 'SEND TO EVERY PHONE'}</button>
+          <button type="submit" className="btn-s" disabled={!text.trim()}>{loud ? 'FILL EVERY PHONE' : notice ? 'SEND INSTEAD' : 'SEND TO EVERY PHONE'}</button>
           <span className="small tnum" aria-hidden="true">{text.length}/{NOTICE_MAX}</span>
         </div>
         {wait ? <p className="small staff-error" role="alert">One went out just now. Try again in {wait} s.</p> : null}
@@ -261,6 +291,58 @@ function InfoPanel({ info, onSave }) {
   );
 }
 
+/** HANDED IN: lost things the team is holding, for guests to find under Good to know. */
+function HandedPanel({ handed, onAdd, onDrop }) {
+  const [v, setV] = useState('');
+  const full = handed.length >= HANDED_MAX;
+  return (
+    <section className="staff-opener staff-board" aria-label="Handed in tonight">
+      <div className="label">Handed in tonight</div>
+      <p className="small">Guests see it under Good to know. Say what it is and no more: ask whoever comes for it what else they know about it. No names.</p>
+      {handed.length ? (
+        <ul>
+          {[...handed].reverse().map((x) => (
+            <li key={x.id} className="staff-line">
+              <span className="body"><span className="staff-time">{timeOf(x.at)}</span> <span translate="no">{x.text}</span></span>
+              <button type="button" className="btn-s" aria-label={'Given back: ' + x.text} onClick={() => onDrop(x.id)}>GIVEN BACK</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form className="staff-line" onSubmit={(e) => { e.preventDefault(); if (v.trim() && !full && onAdd(v.trim()) !== false) setV(''); }}>
+        <input className="staff-input staff-team-note" value={v} maxLength={HANDED_TEXT} onChange={(e) => setV(e.target.value)} placeholder="A black jacket" aria-label="What was handed in" autoComplete="off" />
+        <button type="submit" className="btn-s" disabled={!v.trim() || full}>ADD IT</button>
+      </form>
+      {full ? <p className="small" role="status">The list is full. Take one off first.</p> : null}
+    </section>
+  );
+}
+
+/** HOW LONG THE WAIT IS: one tap a place, seen by whoever looks. It goes after half an hour, so it is said again. */
+function WaitsPanel({ waits, onSet }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(t); }, []);
+  const now = waitsNow(waits);
+  return (
+    <section className="staff-opener" aria-label="How long the wait is">
+      <div className="label">How long the wait is</div>
+      <p className="small">Seen under Good to know and on the poster. It goes after 30 minutes unless you say it again.</p>
+      {Object.entries(WAIT_PLACES).map(([place, name]) => {
+        const said = now.find((x) => x.place === place);
+        return (
+          <div key={place} className="staff-line" role="group" aria-label={name}>
+            <span className="body" style={{ minWidth: 90 }}>{name}</span>
+            {Object.entries(WAIT_LEVELS).map(([level, words]) => (
+              <button key={level} type="button" className="btn-s" aria-pressed={said?.level === level} onClick={() => onSet(place, level)}>{words}</button>
+            ))}
+            {said ? <><span className="small tnum">{timeOf(said.at)}</span><button type="button" className="btn-s" onClick={() => onSet(place, '')}>CLEAR</button></> : null}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 /** A count as the relay gives it: a number, or "under 5" where a number would point at people. */
 const countOf = (c) => (c?.few ? 'under 5' : String(c?.n ?? 0));
 
@@ -298,6 +380,25 @@ function BoardPanel({ board, name, onName, onAdd, onDrop }) {
   );
 }
 
+/** A seated night: new meetings are for the break or after the show, by tonight's times. */
+/** PAUSE THE APP: for an emergency, or a show that stopped. Two taps, since it takes everyone off everything at once. */
+function PausePanel({ paused, onSet }) {
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [paused?.at]);
+  return (
+    <section className="staff-opener" aria-label="Pause the app">
+      <div className="label">Pause the app</div>
+      <p className="small">For an emergency, or a show that has stopped. Every phone says so and tells people not to go to a meeting spot. Nobody is on a list and no new meeting begins. Asking for help, reporting and blocking still work.</p>
+      <div className="staff-line">
+        {paused ? <button type="button" className="btn-s" onClick={() => onSet(false)}>LET IT GO ON</button>
+          : sure ? <><button type="button" className="btn-s" onClick={() => onSet(true)}>YES, PAUSE IT FOR EVERYONE</button><button type="button" className="btn-s" onClick={() => setSure(false)}>CANCEL</button></>
+            : <button type="button" className="btn-s" onClick={() => setSure(true)}>PAUSE IT</button>}
+        {paused ? <span className="small">Send an important notice too, so that people know what to do.</span> : null}
+      </div>
+    </section>
+  );
+}
+
 function SeatedPanel({ on, onSet }) {
   return (
     <section className="staff-opener" aria-label="Seated show">
@@ -307,6 +408,41 @@ function SeatedPanel({ on, onSet }) {
         <span className="body">{on ? 'On for tonight.' : 'Off: people meet straight away.'}</span>
         <button type="button" className="btn-s" aria-pressed={on} onClick={() => onSet(!on)}>{on ? 'TURN IT OFF' : 'TURN IT ON'}</button>
       </div>
+    </section>
+  );
+}
+
+const MARKER_NAMES = { bar: 'Marker at the bar:', stage: 'Marker by the stage:', back: 'Marker out the back:' };
+
+/** Getting the wristbands back: everyone wearing one is asked, on their wrist and on their phone, until it is unpaired. */
+function BackPanel({ wristbands, onAsk }) {
+  const [where, setWhere] = useState('');
+  const { on, low, lost, back, markers = [] } = wristbands;
+  return (
+    <section className="staff-opener" aria-label="Wristbands">
+      <div className="label">Wristbands</div>
+      <p className="small"><span>On people now:</span> <span className="tnum">{countOf(on)}</span></p>
+      {low?.few || low?.n || lost?.few || lost?.n ? (
+        <p className="small"><span>Running low:</span> <span className="tnum">{countOf(low)}</span> · <span>Not heard from for two minutes:</span> <span className="tnum">{countOf(lost)}</span></p>
+      ) : null}
+      {markers.length ? (
+        <ul className="staff-markers small" aria-label="Area markers">
+          {markers.map((m) => (
+            <li key={m.area}><strong>{MARKER_NAMES[m.area]}</strong> <span className={m.state === 'ok' ? undefined : 'staff-error'}>{m.state === 'ok' ? 'heard clearly' : m.state === 'faint' ? 'heard, but too faint to name the area. Is something in front of it?' : 'not heard since ' + timeOf(m.at) + '. Is it plugged in?'}</span></li>
+          ))}
+        </ul>
+      ) : null}
+      {back ? (
+        <div className="staff-line">
+          <span className="body">Asked for them back at {timeOf(back.at)}.{back.where ? <> <strong translate="no">{back.where}</strong></> : null}</span>
+          <button type="button" className="btn-s" onClick={() => onAsk(null)}>STOP ASKING</button>
+        </div>
+      ) : (
+        <form className="staff-form" onSubmit={(e) => { e.preventDefault(); if (onAsk(where.trim()) !== false) setWhere(''); }}>
+          <input className="staff-input" value={where} maxLength={60} onChange={(e) => setWhere(e.target.value)} placeholder="Where to hand them in, if it matters" aria-label="Where to hand them in" autoComplete="off" />
+          <button type="submit" className="btn-s">ASK FOR THEM BACK</button>
+        </form>
+      )}
     </section>
   );
 }
@@ -562,7 +698,31 @@ const TABS = [['reports', 'REPORTS'], ['show', 'THE SHOW'], ['room', 'THE ROOM']
  * Tonight's cards: staff close one the night has no room for, and open it again. Closing asks once, since whoever is
  * showing it goes off; the last open card cannot be closed.
  */
-function CardsPanel({ closed, quiz, onSet }) {
+function CardPlans({ plans, shut, quiz, onPlan, onDrop }) {
+  const [at, setAt] = useState('');
+  const [cards, setCards] = useState(shut);
+  const flip = (id) => setCards(cards.includes(id) ? cards.filter((x) => x !== id) : [...cards, id]);
+  const left = openCards(CARDS.map((c) => c.id), cards, quiz).length;
+  const names = (ids) => CARDS.filter((c) => ids.includes(c.id)).map((c) => c.label).join(', ');
+  return (
+    <>
+      <p className="small">Or for later tonight: tap the cards to be closed from a time on. None tapped opens them all.</p>
+      {plans.map((p) => (
+        <div key={p.at} className="staff-line" style={{ justifyContent: 'space-between' }}>
+          <span className="body"><span className="staff-time">{timeOf(p.at)}</span> {p.cards.length ? <><span>Close</span> <strong>{names(p.cards)}</strong></> : <strong>All open</strong>}</span>
+          <button type="button" className="btn-s" onClick={() => onDrop(p.at)}>REMOVE</button>
+        </div>
+      ))}
+      <form className="staff-line" onSubmit={(e) => { e.preventDefault(); if (at && left && onPlan(cards, nextAt(at)) !== false) setAt(''); }}>
+        <input className="staff-input staff-at tnum" type="time" value={at} onChange={(e) => setAt(e.target.value)} aria-label="From when" />
+        {CARDS.map((c) => <button key={c.id} type="button" className="btn-s" aria-pressed={cards.includes(c.id)} onClick={() => flip(c.id)}>{c.label}</button>)}
+        <button type="submit" className="btn-s" disabled={!at || !left || plans.length >= 4}>PLAN IT</button>
+      </form>
+    </>
+  );
+}
+
+function CardsPanel({ closed, quiz, plans, onSet, onPlan, onDrop }) {
   const shut = closed?.cards ?? [];
   const [asking, setAsking] = useState(null);
   // Another screen opening or closing a card meanwhile is a new question: asking again is a tap away.
@@ -604,6 +764,7 @@ function CardsPanel({ closed, quiz, onSet }) {
           </div>
         );
       })}
+      <CardPlans key={shut.join()} plans={plans} shut={shut} quiz={quiz} onPlan={onPlan} onDrop={onDrop} />
     </section>
   );
 }
@@ -689,13 +850,26 @@ export default function Staff() {
   const toDo = (reports ?? []).filter((r) => !r.help && !r.handledAt).length;
   const [showing, setShowing] = useState('all');   // which reports the list shows
   const [board, setBoard] = useState(undefined);
+  const [unsure, setUnsure] = useState(null);   // { at, words }: what was tapped as the line went, and may not have been sent
+  const [older, setOlder] = useState(false);   // a newer build of this page is out
+  const [cardPlans, setCardPlans] = useState([]);   // [{ cards, at }]: closed from then on
+  const [log, setLog] = useState([]);   // what the team changed tonight
+  const [loudRead, setLoudRead] = useState(null);   // { read, here }: how many put the important notice away, as counts
+  const [paused, setPaused] = useState(undefined);   // { at } while the app is paused here
+  const [seated, setSeated] = useState(undefined);
+  const [wristbands, setWristbands] = useState(null);
   const [places, setPlaces] = useState(undefined);
+  const [quietTill, setQuietTill] = useState(undefined);
   const [quietNext, setQuietNext] = useState(null);
   const [awake, setAwake] = useState(false);   // this screen kept on, for a tablet at the desk
   useEffect(() => (awake ? holdScreen() : undefined), [awake]);
   const [written, setWritten] = useState(null);   // the questions staff wrote; null where the show has its own
   const [devices, setDevices] = useState(0);   // how many are signed in here tonight
   const [tried, setTried] = useState(null);   // the last test alert: { at, devices }
+  const [handed, setHanded] = useState(null);   // [{ id, text, at }]
+  const [waits, setWaits] = useState(null);   // [{ place, level, at }]
+  const [info, setInfo] = useState(undefined);       // GOOD TO KNOW, as the relay holds it: undefined until told
+  const [lang, setLanguage] = useState(langNow);
   const [teamName, setTeamName] = useState(staffName);
   const nameMe = (n) => { keepStaffName(n); setTeamName(n); };
   const [onlyUrgent, setOnlyUrgent] = useState(urgentOnly);
@@ -781,8 +955,28 @@ export default function Staff() {
       setPlanFull(false);
       return;
     }
+    if (m.t === 'quietSet') { setQuietTill(Number.isFinite(m.quietSet) ? m.quietSet : null); return; }
+    if (m.t === 'build') { setOlder(isOlder(m)); return; }
+    if (m.t === 'cardPlans') { setCardPlans(Array.isArray(m.cardPlans) ? m.cardPlans : []); return; }
+    if (m.t === 'log') { setLog(Array.isArray(m.log) ? m.log : []); return; }
+    if (m.t === 'board') { setBoard(Array.isArray(m.board) ? m.board : []); return; }
+    if (m.t === 'quietNext') { setQuietNext(Number.isFinite(m.quietNext?.at) ? m.quietNext : null); return; }
+    if (m.t === 'tryAlert') {
+      setTried({ at: m.at, devices: m.devices });
+      setFlash((n) => n + 1);
+      if (audio.current?.state === 'running') chime(audio.current);
+      return;
+    }
+    if (m.t === 'written') { setWritten(Array.isArray(m.written) ? m.written : null); return; }
     if (m.t === 'devices') { setDevices(Number.isInteger(m.devices) ? m.devices : 0); return; }
+    if (m.t === 'loudRead') { setLoudRead(m.loudRead?.read ? m.loudRead : null); return; }
+    if (m.t === 'paused') { setPaused(Number.isFinite(m.paused?.at) ? m.paused : null); return; }
+    if (m.t === 'seated') { setSeated(m.seated === true); return; }
+    if (m.t === 'wristbands') { setWristbands(m.wristbands?.on ? m.wristbands : null); return; }
     if (m.t === 'places') { setPlaces(Array.isArray(m.places?.all) ? m.places : undefined); return; }
+    if (m.t === 'handed') { setHanded(Array.isArray(m.handed) ? m.handed : []); return; }
+    if (m.t === 'waits') { setWaits(Array.isArray(m.waits) ? m.waits : []); return; }
+    if (m.t === 'info') { setInfo(Array.isArray(m.info) ? m.info : []); return; }
     if (m.t === 'plan') { setPlanFull(m.ok === false); return; }
     if (m.t === 'pulse') { setPulse(m.pulse && typeof m.pulse === 'object' ? m.pulse : null); return; }
     if (m.t === 'times') {
@@ -820,6 +1014,7 @@ export default function Staff() {
         if (s) l.send({ t: 'staff', venue: s.venue, token: s.token });
       },
       onMessage,
+      onUnsure: (list) => setUnsure({ at: Date.now(), words: list.map((m) => m.text).filter((t) => typeof t === 'string' && t.trim()) }),
       onStatus: (s) => {
         setStatus(s);
         if (s !== 'live') setPending(false);
@@ -959,6 +1154,25 @@ export default function Staff() {
               <strong>{'Not connected since ' + timeOf(lost) + '.'}</strong> <span>New reports are not shown here, and nothing you tap is sent. Check this device’s signal, and use another one meanwhile.</span>
             </div>
           ) : null}
+          {paused ? (
+            <div className="staff-lost" role="status">
+              <strong>{'The app is paused since ' + timeOf(paused.at) + '.'}</strong> <span>Every phone here says so.</span>{' '}
+              <button type="button" className="btn-s" style={{ color: '#000', borderColor: '#000' }} onClick={() => line.current?.send({ t: 'pause', on: false })}>LET IT GO ON</button>
+            </div>
+          ) : null}
+          {unsure ? (
+            <div className="staff-lost" role="alert">
+              <strong>{'What you did at ' + timeOf(unsure.at) + ' may not have been sent.'}</strong> <span>Look below before you do it again.</span>
+              {unsure.words.map((t, i) => <p key={i} translate="no" style={{ margin: '6px 0 0' }}>{t}</p>)}
+              <button type="button" className="btn-s" style={{ marginTop: 8, color: '#000', borderColor: '#000' }} onClick={() => setUnsure(null)}>OK</button>
+            </div>
+          ) : null}
+          {older && !lost ? (
+            <div className="staff-line" role="status">
+              <span className="small">There is a newer version of this page. You stay signed in.</span>
+              <button type="button" className="btn-s" onClick={() => location.reload()}>LOAD IT</button>
+            </div>
+          ) : null}
         </header>
         {notify === 'off' ? (
           <button type="button" className="btn-s staff-notify" onClick={notifyThis} disabled={!reg || !pushKey}>{NOTIFY_WORDS.off}</button>
@@ -1007,6 +1221,9 @@ export default function Staff() {
         {navigator.wakeLock ? (
           <label className="staff-line staff-note"><input type="checkbox" checked={awake} onChange={(e) => setAwake(e.target.checked)} /><span className="small">Keep this screen on while the page is open.</span></label>
         ) : null}
+        {devices > 1 ? <DevicesLine n={devices} onOthers={() => line.current?.send({ t: 'signoutOthers' })} /> : null}
+        {reports && info !== undefined ? <ReadyPanel list={readyList({ notify, tried, show: shows.find((s) => s.id === session.venue), times, info, places, wristbands })} onGo={setTab} /> : null}
+        <StandingPanel list={standingList({ paused, notice, quietTill, quietNext, seated, closed, cardPlans, places, plans, wristbands })} timeOf={timeOf} onGo={setTab} />
         <div className="staff-tabs" role="tablist" aria-label="Staff page" onKeyDown={turnTab}>
           {TABS.map(([id, name]) => (
             <button key={id} type="button" role="tab" id={'tabof-' + id} aria-controls={'tab-' + id} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>

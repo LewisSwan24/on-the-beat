@@ -110,6 +110,11 @@ export function bandShow({ view = null, battery = null, code = null, check = nul
     const { finish: _, ...quiet } = about;
     return { kind: 'off', battery, quiet: true, ...quiet, ...(view.me.was ? { was: view.me.was } : {}) };
   }
+  // The venue's team paused the app: no card, no number, nothing to answer. Help still can be asked for.
+  if (view.paused) {
+    const { finish: _, way: __, here: ___, ...still } = about;
+    return { kind: 'off', battery, ...still };
+  }
   const waved = view.me.armed === 'hi' && waves.length ? { waves: { ref: waves[0].handle, n: waves.length, seq: waves[0].n } } : {};
   // In a meeting of more than two, found plays once every pair in it is found, not at the first.
   const whole = (m) => view.matches.every((x) => (x.group ?? x.id) !== (m.group ?? m.id) || x.finishedAt || x.foundAt);

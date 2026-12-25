@@ -48,7 +48,10 @@ import { cleanCode, meetingOpen, newCode, trackKey } from './band.js';
 import { INTENTS } from './cards.js';
 import { kindOf, REPLY_MAX, REPORT_KINDS } from './report-kinds.js';
 import { pronounOf, tonguesOf, waysOf } from './ways.js';
-import { dealOf, quizHash } from './quiz.js';
+import { NO_HOUSE } from './house.js';
+import { HANDED_MAX, HANDED_TEXT, INFO_MAX, INFO_TOPICS, WAIT_LEVELS, WAIT_PLACES, waitsNow } from './venue-info.js';
+import { QUIZ_DEAL, dealOf, quizFault, quizHash, quizOf } from './quiz.js';
+import { QUIZ_WRITTEN_MIN } from './quiz-size.js';
 
 export { INTENTS };
 export const BANDS = ['in this room', 'near the bar', 'by the stage', 'somewhere out the back'];
@@ -132,6 +135,7 @@ export const NEAR_KEEP = 10;      // one of the five stays while still among thi
 // Markers (docs/superpowers/specs/2026-09-27-wrist-markers-design.md §3): the band each area names.
 export const MARKS = { bar: 'near the bar', stage: 'by the stage', back: 'somewhere out the back' };
 export const MARK_FLOOR = -56;    // dBm: the loudest marker names a person's band if heard this loud or louder
+const MARK_QUIET_MS = 10 * 60_000;   // a marker no band has heard for this long is said to be quiet
 export const MARK_HOLD = 4;       // dB: a band holds this far under the floor, and until another is this much louder
 
 /** The middle of some readings, or null for none. */
@@ -203,10 +207,12 @@ export function createRoom({
   // Quiet corners the venue suggests for a first hello. The first one free
   // goes to each new match, in order.
   spots = SPOTS,
+  // What the venue's entry in the shows file says of it (house.js): staff's own word tonight stands over each.
+  house = NO_HOUSE,
   // On a seated night, when people here can next leave their row, in ms; null when they can now, or nobody knows.
   gapAt = () => null,
   // Tonight's LET'S GUESS questions, with their answers, as relay/quiz.js keeps them; null for a show with none.
-  quiz = null,
+  quiz: listed = null,
   // Where someone new starts counting their revs: a random point, so two
   // people's revs are all but never equal, and a set chosen while a wristband
   // was someone else's cannot name this person's rev and land on them.
@@ -237,6 +243,9 @@ export function createRoom({
   const dances = new Map();   // 'a>b' -> clip ref: a danced back to b (LET'S DANCE!)
   const answers = new Map();  // id -> [option, ...] in the order of their deal (LET'S GUESS); outlives leave(), as likes do
   const lastAnswer = new Map();  // id -> when they last answered: what their band plays; a restart forgets it, on purpose
+  // The questions in play: the show's own, or, where it came with none, what its staff wrote tonight ({ list, at }).
+  let written = null;
+  let quiz = listed;
   const deals = new Map();    // id -> their deal (relay/quiz.js dealOf), worked out once: it never changes for them
   const dealFor = (id) => {
     let d = deals.get(id);
@@ -298,12 +307,19 @@ export function createRoom({
   let card = null;
   // The cards the venue's staff closed for tonight, and when: { cards, at }, or null while every card is open.
   let closed = null;
+  // A quiet set, as staff called it: until when, or 0. Phones do not buzz, and wristbands are silent, steady and dimmer.
+  let quietTill = 0;
   let quietNext = null;   // one planned for later tonight: { at, mins }
   // Where people meet, as staff keep it tonight: { shut: [spots], easy: [step-free ones], at }, or null.
   let places = null;
   // A seated night, as staff said it: when, or 0. New meetings are then for the break or the end, not the middle of a song.
   let pausedAt = 0;     // staff stopped the app for now, for something that matters more: nobody is on a list and nothing new begins
   let seatedAt = 0;
+  let unseatedAt = 0;   // when staff said a show listed as seated is not, tonight
+  // Staff asked for the wristbands back: { where, at }, or null.
+  let bandsBack = null;
+  let handed = [];   // [{ id, text, at }]: lost things that are with the team, oldest first
+  let nextHanded = 1;
   let waits = [];   // [{ place, level, at }]: how long the wait is, as staff last said
   const between = new Set();   // who would rather meet between the sets than during one, kept the same way
   const justTwo = new Set();   // who would rather not have anyone join their meetings, kept the same way
@@ -345,6 +361,9 @@ export function createRoom({
   const listening = new Map();
   const fives = new Map();
   const marked = new Map();
+  // Each area's marker tonight: when any band last heard it, and when one last heard it loud enough to name its area.
+  const markers = new Map();
+  const markFloor = house.markFloor ?? MARK_FLOOR;
 
   if (restore) {
     if (!Number.isInteger(restore.nextReport) || !Number.isInteger(restore.nextMatch)) throw new TypeError('not a room dump');
@@ -383,15 +402,23 @@ export function createRoom({
       if (Object.hasOwn(INFO_TOPICS, k) && typeof x?.text === 'string' && Number.isFinite(x.at)) info[k] = { text: clip(x.text, INFO_MAX), at: x.at };
     }
     const n = restore.notice;
-    if (n && typeof n.text === 'string' && n.text && Number.isFinite(n.at)) notice = { text: clip(n.text, NOTICE_MAX), at: n.at };
+    if (n && typeof n.text === 'string' && n.text && Number.isFinite(n.at)) notice = { text: clip(n.text, NOTICE_MAX), ...(typeof n.zh === 'string' && n.zh ? { zh: clip(n.zh, NOTICE_MAX) } : {}), ...(n.loud === true ? { loud: true } : {}), at: n.at };
     for (const id of Array.isArray(restore.helpLow) ? restore.helpLow : []) if (typeof id === 'string') helpLow.add(id);
     for (const id of Array.isArray(restore.noArea) ? restore.noArea : []) if (typeof id === 'string') noArea.add(id);
     earlier = (Array.isArray(restore.earlier) ? restore.earlier : []).filter((x) => typeof x?.text === 'string' && x.text && Number.isFinite(x.at)).slice(-EARLIER_KEPT)
       .map((x) => ({ text: clip(x.text, NOTICE_MAX), ...(typeof x.zh === 'string' && x.zh ? { zh: clip(x.zh, NOTICE_MAX) } : {}), at: x.at }));
     const t = timesOf(restore.times);
     if (t && Number.isFinite(restore.times.at)) times = { ...t, at: restore.times.at };
+    if (Number.isFinite(restore.quietTill)) quietTill = restore.quietTill;
     if (Number.isFinite(restore.quietNext?.at) && QUIET_MINS.includes(restore.quietNext.mins)) quietNext = { at: restore.quietNext.at, mins: restore.quietNext.mins };
+    if (Number.isFinite(restore.pausedAt)) pausedAt = restore.pausedAt;
     if (Number.isFinite(restore.seatedAt)) seatedAt = restore.seatedAt;
+    if (Number.isFinite(restore.unseatedAt)) unseatedAt = restore.unseatedAt;
+    handed = (Array.isArray(restore.handed) ? restore.handed : []).filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string' && Number.isFinite(x.at)).slice(-HANDED_MAX);
+    nextHanded = handed.reduce((n, x) => Math.max(n, Number(x.id.slice(1)) + 1 || n), 1);
+    waits = waitsNow(Array.isArray(restore.waits) ? restore.waits : [], now());
+    if (typeof restore.bandsBack?.where === 'string' && Number.isFinite(restore.bandsBack.at)) bandsBack = { where: clip(restore.bandsBack.where, BACK_WHERE_MAX), at: restore.bandsBack.at };
+    if (Number.isFinite(restore.places?.at)) places = placesOf(restore.places.shut, restore.places.easy, restore.places.quieter ?? house.quieter, restore.places.at, restore.places.staffed ?? house.staffed ?? []);
     // Nor closed cards. A card the file names that this build does not have is not closed here.
     const c = restore.closed;
     const shut = c && Array.isArray(c.cards) ? closedOf(c.cards.filter((id) => INTENTS.includes(id))) : null;
@@ -401,8 +428,10 @@ export function createRoom({
     if (v && typeof v === 'object' && v.fields && typeof v.fields.venue === 'string') {
       card = { fields: { ...v.fields }, lat: v.lat ?? null, lon: v.lon ?? null, at: Number(v.at) || 0, wrong: { ...(v.wrong || {}) }, hidden: !!v.hidden };
     }
+    loudRead = new Set((Array.isArray(restore.loudRead) ? restore.loudRead : []).filter((id) => typeof id === 'string'));
     // Nor, from before these, notices for later and people taken off the app.
     plans = (Array.isArray(restore.plans) ? restore.plans : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at));
+    cardPlans = (Array.isArray(restore.cardPlans) ? restore.cardPlans : []).filter((x) => closedOf(x?.cards) && Number.isFinite(x.at)).slice(0, CARD_PLANS_MAX);
     teamLog = (Array.isArray(restore.teamLog) ? restore.teamLog : []).filter((x) => x && Number.isInteger(x.id) && typeof x.kind === 'string' && Number.isFinite(x.at)).slice(-LOG_MAX);
     teamLines = (Array.isArray(restore.teamBoard) ? restore.teamBoard : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at)).slice(-BOARD_MAX);
     nextLine = teamLines.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) + 1 || n), 1);
@@ -413,6 +442,10 @@ export function createRoom({
     for (const [id, at] of Array.isArray(restore.goBy) ? restore.goBy : []) if (Number.isFinite(at)) goBy.set(id, at);
     for (const [id, until] of Array.isArray(restore.timers) ? restore.timers : []) if (Number.isFinite(until)) timers.set(id, until);
     for (const [id, at] of Array.isArray(restore.benched) ? restore.benched : []) if (typeof id === 'string') benched.set(id, at);
+    if (!listed && Number.isFinite(restore.written?.at) && !quizFault(restore.written.list)) {
+      written = { list: quizOf(restore.written.list), at: restore.written.at };
+      quiz = written.list;
+    }
     // Answers are for the quiz they were given against: a corrected quiz starts everyone again.
     // And for the deal they were asked in: answers saved before deals, or with another size of deal, are in another order.
     if (quiz && restore.quizHash === quizHash(quiz) && restore.quizDeal === QUIZ_DEAL) {
@@ -613,7 +646,8 @@ export function createRoom({
     const p = people.get(id);
     if (!p) return;
     const armed = INTENTS.includes(intent) ? intent : null;
-    if (armed && isClosed(armed)) return;   // closed tonight: refused where it came from (fromPhone, the relay's set)
+    if (armed && (pausedAt || isClosed(armed) || benched.has(id))) return;   // refused where it came from (fromPhone, the relay's set)
+    if (armed !== p.armed) timers.delete(id);   // a time to show for is for the card it was set on
     p.was = null;   // a card chosen, or OFF, is what they come back on now (N3)
     changed(p, armed, armed ? false : p.invisible, by);
   }
@@ -727,7 +761,7 @@ export function createRoom({
     const hides = m.t === 'invisible' ? !!m.on : !INTENTS.includes(m.intent);
     if (m.again) {
       if (!news || !hides) return null;
-    } else if (!hides && (isClosed(m.intent) || (Number.isInteger(m.basis) && m.basis !== p.rev))) {
+    } else if (!hides && (pausedAt || isClosed(m.intent) || benched.has(id) || (Number.isInteger(m.basis) && m.basis !== p.rev))) {
       return 'changed';   // the rev moved, or the venue closed that card tonight
     }
     if (m.t === 'invisible') setInvisible(id, m.on, 'phone');
@@ -786,10 +820,15 @@ export function createRoom({
   const cardOut = () => (card ? { ...card.fields, ...(card.lat !== null ? { lat: card.lat, lon: card.lon } : {}), made: true } : null);
 
   /** The venue's staff send every phone here a notice, or take it down with an empty one. True when that changed it. */
-  function setNotice(text) {
-    const t = clip(String(text ?? '').replace(/\s+/g, ' '), NOTICE_MAX);
-    if ((notice?.text || '') === t) return false;
-    notice = t ? { text: t, at: now() } : null;
+  function setNotice(text, zh, loud = false) {
+    const t = lineOf(text);
+    const also = t ? lineOf(zh) : '';
+    if ((notice?.text || '') === t && (notice?.zh || '') === also && !!notice?.loud === (loud === true)) return false;
+    // One that another takes the place of can still be read by whoever missed it. One taken down is gone.
+    if (notice && t) earlier = [...earlier, notice].slice(-EARLIER_KEPT);
+    // `loud` is an important one: the whole screen of every phone, whatever is quiet.
+    notice = t ? { text: t, ...(also ? { zh: also } : {}), ...(loud === true ? { loud: true } : {}), at: now() } : null;
+    loudRead = new Set();
     return true;
   }
   /** Somebody put the important notice away: they have read it. True when that is news. */
@@ -828,6 +867,9 @@ export function createRoom({
   }
   const findOf = (spot) => finds[spot]?.text ?? house.find[spot] ?? '';
 
+  /** The lines written, in the topics' order: [{ topic, text }]. */
+  const infoOut = () => Object.keys(INFO_TOPICS).map((k) => ({ topic: k, text: info[k]?.text ?? house.info[k] ?? '' })).filter((x) => x.text);
+
   /** A notice for later tonight: PLANS_MAX at most, each between now and PLAN_AHEAD_MS from now. True when kept. */
   function planNotice(text, at, zh) {
     const t = lineOf(text);
@@ -855,6 +897,14 @@ export function createRoom({
     return true;
   }
 
+  /** Sends the notices whose time has come; of several, the last stands. They wait while an important one is up. True when one went. */
+  function sendDue() {
+    if (notice?.loud) return false;
+    const due = plans.filter((x) => x.at <= now());
+    if (!due.length) return false;
+    plans = plans.filter((x) => x.at > now());
+    return due.map((x) => setNotice(x.text, x.zh)).some(Boolean);
+  }
 
   /**
    * The venue's staff move the show's times, or put them back as listed with null. Five times in the night's order, or
@@ -886,6 +936,27 @@ export function createRoom({
     return true;
   }
 
+  /**
+   * The venue's staff write tonight's questions, or take them off with []: only where the show came with none, and never
+   * so that no card is left open. Everybody starts again, since a deal is drawn from the whole quiz. True when it changed.
+   */
+  function setWritten(list) {
+    if (listed || !Array.isArray(list)) return false;
+    let next = null;
+    if (list.length) {
+      const said = list.map((x) => ({ q: plain(x?.q), options: Array.isArray(x?.options) ? x.options.map(plain) : [], answer: x?.answer, fact: plain(x?.fact) }));
+      if (said.length < QUIZ_WRITTEN_MIN || quizFault(said)) return false;
+      next = quizOf(said);
+    } else if (INTENTS.every((c) => c === 'guess' || closed?.cards.includes(c))) return false;
+    if (JSON.stringify(next) === JSON.stringify(written?.list ?? null)) return false;
+    written = next ? { list: next, at: now() } : null;
+    quiz = next;
+    for (const kept of [deals, answers, lastAnswer, teams]) kept.clear();
+    for (const p of people.values()) if (isClosed(p.armed)) changed(p, null, p.invisible, 'staff');
+    endAsks((j) => isClosed(j.intent));
+    return true;
+  }
+
   /** Staff's word on the spots, kept to spots there are: { shut, easy, at }, or null when it says nothing or shuts them all. */
   function placesOf(shut, easy, quieter, at, staffed = []) {
     const known = (list) => spots.filter((s) => Array.isArray(list) && list.includes(s));
@@ -894,10 +965,13 @@ export function createRoom({
     return any && no.length < spots.length ? { shut: no, easy: step, quieter: low, staffed: seen, at } : null;
   }
   const openSpots = () => spots.filter((s) => !places?.shut.includes(s));
+  const easyNow = () => places?.easy ?? house.easy;
   const quieterNow = () => places?.quieter ?? house.quieter;
   const staffedNow = () => places?.staffed ?? house.staffed ?? [];
   const staffedSpots = () => openSpots().filter((s) => staffedNow().includes(s));
   const quieterSpots = () => openSpots().filter((s) => quieterNow().includes(s));
+  const easySpots = () => openSpots().filter((s) => easyNow().includes(s));
+
   /**
    * Staff shut a spot for tonight, or mark which are step-free, quieter, or within sight of staff. A meeting still looking for each other at a spot that
    * shuts is moved to an open one, and told. One spot stays open. True when that changed something.
@@ -951,6 +1025,65 @@ export function createRoom({
   function setStepFree(id, on) {
     if (!people.has(id) || stepFree.has(id) === on) return false;
     if (on) stepFree.add(id); else stepFree.delete(id);
+    return true;
+  }
+
+  /**
+   * Staff pause the app, or let it go on. Nobody is changed by it: who was on a card is on it again afterwards, unless they
+   * have hidden meanwhile. Hiding, blocking, reports, asks for help and the friend they came with work all through it.
+   */
+  function setPaused(on) {
+    if (typeof on !== 'boolean' || !!pausedAt === on) return false;
+    pausedAt = on ? now() : 0;
+    if (on) endAsks(() => true);   // no question is left standing whose yes would start a meeting now
+    return true;
+  }
+
+  const seated = () => !!seatedAt || (house.seated && !unseatedAt);
+
+  /** Staff say tonight is seated, or that it is not. Meetings already made keep their time. */
+  function setSeated(on) {
+    if (typeof on !== 'boolean' || seated() === on) return false;
+    seatedAt = on && !house.seated ? now() : 0;
+    unseatedAt = !on && house.seated ? now() : 0;
+    return true;
+  }
+
+  /** Something lost is with the team: its words, or false for none, the same again, or a list that is full. */
+  function handIn(text) {
+    const t = clip(plain(String(text ?? '').replace(/\s+/g, ' ')), HANDED_TEXT);
+    if (!t || handed.length >= HANDED_MAX || (handed.at(-1)?.text === t && now() - handed.at(-1).at < 5000)) return false;
+    handed = [...handed, { id: 'h' + nextHanded++, text: t, at: now() }];
+    return true;
+  }
+  /** Its owner has it back, or it was written by mistake. */
+  function handBack(id) {
+    const had = handed.length;
+    handed = handed.filter((x) => x.id !== id);
+    return handed.length < had;
+  }
+
+  /** How long the wait is at one of WAIT_PLACES, or nothing said of it with an empty level. True when that changed it. */
+  function setWait(place, level) {
+    if (typeof place !== 'string' || !Object.hasOwn(WAIT_PLACES, place) || (level && !Object.hasOwn(WAIT_LEVELS, String(level)))) return false;
+    const had = waitsNow(waits, now()).find((x) => x.place === place);
+    if (!had && !level) return false;
+    if (had && had.level === level && now() - had.at < 5000) return false;   // two taps are one; said again later, it is good for longer
+    waits = [...waits.filter((x) => x.place !== place), ...(level ? [{ place, level: String(level), at: now() }] : [])];
+    return true;
+  }
+
+  /** Staff ask for the wristbands back, with where to hand them in if they say, or take the ask down with null. */
+  function askBack(where) {
+    if (where === null) {
+      if (!bandsBack) return false;
+      bandsBack = null;
+      return true;
+    }
+    if (typeof where !== 'string') return false;
+    const t = clip(plain(where.replace(/\s+/g, ' ')), BACK_WHERE_MAX);
+    if (bandsBack && bandsBack.where === t) return false;
+    bandsBack = { where: t, at: now() };
     return true;
   }
 
@@ -1019,6 +1152,35 @@ export function createRoom({
     return true;
   }
 
+  /** Staff call a quiet set for one of QUIET_MINS, or end it with 0. True when that changed something. */
+  function setQuiet(mins) {
+    if (mins !== 0 && !QUIET_MINS.includes(mins)) return false;
+    if (!mins && !quietTill) return false;
+    quietTill = mins ? now() + mins * 60_000 : 0;
+    return true;
+  }
+  /** Cards to close at a time later tonight, or [] to open them all then; one plan a time, CARD_PLANS_MAX at once. */
+  function planCards(list, at) {
+    const ids = closedOf(list);
+    if (!ids || leavesNone(ids) || !Number.isFinite(at) || at <= now() || at > now() + PLAN_AHEAD_MS) return false;
+    const rest = cardPlans.filter((x) => x.at !== at);
+    if (rest.length >= CARD_PLANS_MAX) return false;
+    cardPlans = [...rest, { cards: ids, at }].sort((a, b) => a.at - b.at);
+    return true;
+  }
+  function dropCardPlan(at) {
+    const had = cardPlans.length;
+    cardPlans = cardPlans.filter((x) => x.at !== at);
+    return cardPlans.length < had;
+  }
+  /** Closes and opens what was planned for now; of several, the last stands. True when that changed something. */
+  function cardsDue() {
+    const due = cardPlans.filter((x) => x.at <= now());
+    if (!due.length) return false;
+    cardPlans = cardPlans.filter((x) => x.at > now());
+    return setClosed(due.at(-1).cards);
+  }
+
   /** Staff plan a quiet set for later tonight, one at a time, or drop it with 0. True when that changed something. */
   function planQuiet(mins, at) {
     if (mins === 0) { const had = !!quietNext; quietNext = null; return had; }
@@ -1035,6 +1197,14 @@ export function createRoom({
     quietTill = Math.max(quietTill, till);
     return true;
   }
+  const quietSet = () => (quietTill > now() ? quietTill : null);
+  /** True once, when a quiet set has run out: everyone is pushed what is theirs again. */
+  function quietOver() {
+    if (!quietTill || quietTill > now()) return false;
+    quietTill = 0;
+    return true;
+  }
+
   /** The night ends: what staff said for it (the opener, a notice, moved times, closed cards) goes if `isOld(when it was said)`. */
   function letGo(isOld) {
     let gone = false;
@@ -1047,11 +1217,24 @@ export function createRoom({
     if (plans.some((x) => isOld(x.at))) { plans = plans.filter((x) => !isOld(x.at)); gone = true; }
     for (const [id, at] of [...benched]) if (isOld(at)) { benched.delete(id); gone = true; }
     if (closed && isOld(closed.at)) { closed = null; gone = true; }
+    if (written && isOld(written.at)) {
+      written = null;
+      quiz = listed;
+      for (const kept of [deals, answers, lastAnswer, teams]) kept.clear();
+      for (const p of people.values()) if (isClosed(p.armed)) changed(p, null, p.invisible, 'staff');
+      gone = true;
+    }
     if (places && isOld(places.at)) { places = null; gone = true; }
     if (quietNext && isOld(quietNext.at)) { quietNext = null; gone = true; }
+    if (cardPlans.some((x) => isOld(x.at))) { cardPlans = cardPlans.filter((x) => !isOld(x.at)); gone = true; }
     if (teamLog.some((x) => isOld(x.at))) { teamLog = teamLog.filter((x) => !isOld(x.at)); gone = true; }
     if (teamLines.some((x) => isOld(x.at))) { teamLines = teamLines.filter((x) => !isOld(x.at)); gone = true; }
+    if (pausedAt && isOld(pausedAt)) { pausedAt = 0; gone = true; }
     if (seatedAt && isOld(seatedAt)) { seatedAt = 0; gone = true; }
+    if (unseatedAt && isOld(unseatedAt)) { unseatedAt = 0; gone = true; }
+    if (bandsBack && isOld(bandsBack.at)) { bandsBack = null; gone = true; }
+    if (handed.some((x) => isOld(x.at))) { handed = handed.filter((x) => !isOld(x.at)); gone = true; }
+    if (waits.some((x) => isOld(x.at))) { waits = waits.filter((x) => !isOld(x.at)); gone = true; }
     if (card && isOld(card.at)) { card = null; gone = true; }
     return gone;
   }
@@ -1073,7 +1256,7 @@ export function createRoom({
   function postClip(id, ref) {
     const p = people.get(id);
     if (!p) return false;
-    if (ref && isClosed('dance')) return false;   // nobody's floor tonight
+    if (ref && (pausedAt || isClosed('dance') || benched.has(id))) return false;   // nobody's floor tonight, or not theirs
     p.clip = ref ? { ref: String(ref), at: now() } : null;
     return true;
   }
@@ -1465,7 +1648,7 @@ export function createRoom({
   function yes(card, viewer, h, what) {
     const play = plays[card];
     const t = target(viewer, h);
-    if (!t || isClosed(card) || !play.may(viewer, t, what)) return false;
+    if (!t || duos.get(viewer) === t || pausedAt || isClosed(card) || !play.may(viewer, t, what)) return false;
     play.take(viewer, t, what);
     return matchIfMutual((k) => play.yeses.has(k), viewer, t, card);
   }
@@ -2297,6 +2480,8 @@ export function createRoom({
     }
     for (const { area, rssi } of marks) {
       if (!Object.hasOwn(MARKS, area)) continue;
+      const was = markers.get(area) ?? { at: 0, clearAt: 0 };
+      markers.set(area, { at, clearAt: rssi >= markFloor ? at : was.clearAt });
       if (!marked.has(id)) marked.set(id, new Map());
       const m = marked.get(id);
       if (!m.has(area)) m.set(area, []);
@@ -2304,13 +2489,25 @@ export function createRoom({
     }
   }
 
+  /**
+   * The markers heard tonight, for the venue's staff: [{ area, state, at? }]. `ok` was heard loud enough to name its area in
+   * the last MARK_QUIET_MS, `faint` was only heard, and `quiet` was not, since `at`. Never by how many, or by whom.
+   */
+  function markersOut() {
+    const lately = (t) => now() - t <= MARK_QUIET_MS;
+    return Object.keys(MARKS).filter((area) => markers.has(area)).map((area) => {
+      const { at, clearAt } = markers.get(area);
+      return lately(clearAt) ? { area, state: 'ok' } : lately(at) ? { area, state: 'faint' } : { area, state: 'quiet', at };
+    });
+  }
+
   /** How near b is to a: the median of what a's own band heard of b's, or null. nearTick() drops the old first. */
   const score = (a, b) => median(samples.get(a + '>' + b) ?? []);
 
   /**
    * A person's band, from the markers their band heard in HEARD_MS: the one
-   * they are in while it is MARK_FLOOR - MARK_HOLD or louder and no other is
-   * MARK_HOLD louder; else the loudest, if MARK_FLOOR or louder; else in this room.
+   * they are in while it is markFloor - MARK_HOLD or louder and no other is
+   * MARK_HOLD louder; else the loudest, if markFloor or louder; else in this room.
    */
   function areaOf(p) {
     // Its readings go with its last report: a band gone quiet HEARD_MS has none.
@@ -2318,8 +2515,8 @@ export function createRoom({
       .map(([area, list]) => ({ band: MARKS[area], s: median(list) }))
       .sort((x, y) => y.s - x.s);
     const here = loud.find((x) => x.band === p.band);
-    if (here && here.s >= MARK_FLOOR - MARK_HOLD && loud[0].s < here.s + MARK_HOLD) return p.band;
-    return loud.length && loud[0].s >= MARK_FLOOR ? loud[0].band : BANDS[0];
+    if (here && here.s >= markFloor - MARK_HOLD && loud[0].s < here.s + MARK_HOLD) return p.band;
+    return loud.length && loud[0].s >= markFloor ? loud[0].band : BANDS[0];
   }
 
   /**
@@ -2414,7 +2611,10 @@ export function createRoom({
       },
       // Each card's list: near, wall and floor (plays, above).
       // A card the venue closed tonight lists nobody.
-      ...Object.fromEntries(Object.entries(plays).map(([card, play]) => [play.list, isClosed(card) ? [] : play.rows(id, others, row)])),
+      ...Object.fromEntries((lists ? Object.entries(plays) : []).map(([card, play]) => [play.list, pausedAt || isClosed(card) ? [] : play.rows(id, sees, row, b, (all, must) => {
+        counts[play.list] = all.length;
+        return someOf(id, play.list, all, must);
+      })])),
       // How long each list is, when a phone is sent only some of it; and how many others called the opener.
       counts,
       calledToo: opener ? sees(b.picked).filter((p) => trackKey(p.pick) === trackKey(opener.track)).length : 0,
@@ -2445,12 +2645,19 @@ export function createRoom({
       // And, once the venue's staff name FIRST SONG?'s answer: the same for everyone.
       opener: opener ? { ...opener } : null,
       // What the venue's staff told everyone here, and the show's times if they moved them: the same for everyone.
+      ...(pausedAt ? { paused: { at: pausedAt } } : {}),
+      quietSet: quietSet(),
+      info: infoOut(),
+      waits: waitsNow(waits, now()),
+      handed: handed.map((x) => ({ ...x })),
       notice: notice ? { ...notice } : null,
       ...(earlier.length ? { earlier: earlier.map(({ loud: _loud, ...x }) => x) } : {}),
       times: times ? { ...times } : null,
       // What the people here said this venue is, when nobody listed it.
       card: cardOut(),
-      matches:[...matches.values()].filter((m) => m.a === id || m.b === id).map((m) => {
+      spots: openSpots(),
+      easySpots: easySpots(), quieterSpots: quieterSpots(), ...(staffedSpots().length ? { staffedSpots: staffedSpots() } : {}),
+      matches: met.map((m) => {
         const other = m.a === id ? m.b : m.a;
         const apart = !m.finishedAt && !(m.found[m.a] && m.found[m.b]);   // still looking for each other
         const both = m.keep[m.a] && m.keep[m.b];
@@ -2541,11 +2748,15 @@ export function createRoom({
       notice, loudRead: [...loudRead], earlier, noArea: [...noArea], helpLow: [...helpLow],
       times,
       closed,
+      quietTill,
       quietNext,
       places,
+      bandsBack,
       waits,
+      handed,
       pausedAt,
       seatedAt,
+      unseatedAt,
       plans: plans.map((x) => ({ ...x })),
       teamBoard: teamLines.map((x) => ({ ...x })),
       teamLog: teamLog.map((x) => ({ ...x })),
@@ -2559,6 +2770,7 @@ export function createRoom({
       card: card ? { fields: { ...card.fields }, lat: card.lat, lon: card.lon, at: card.at, wrong: { ...card.wrong }, hidden: card.hidden } : null,
       answers: [...answers],
       teams: [...teams.keys()],
+      written,
       quizHash: quiz ? quizHash(quiz) : null,
       quizDeal: quiz ? QUIZ_DEAL : null,
     };
@@ -2576,20 +2788,37 @@ export function createRoom({
     times: () => (times ? { ...times } : null),
     /** The cards staff closed tonight ({ cards, at }), or null while every card is open. */
     closed: () => (closed ? { cards: [...closed.cards], at: closed.at } : null),
-    setClosed,
+    setInfo, info: infoOut,
+    setQuiet, planQuiet, quietDue, quietNext: () => (quietNext ? { ...quietNext } : null), quietSet, quietOver, duoWord, duoPoint, setPlaces, wipe, lookAgain, setStepFree, setQuieter, setWatch, setTongues, setNoArea, setBetween, setWritten, setFind, setJustTwo, setWays, askBack, setSeated,
+    /** Whether staff have said anything for tonight that an empty room must go on holding. */
+    staffSaid: () => !!(opener || notice || times || closed || places || written || pausedAt || seatedAt || unseatedAt || bandsBack || waits.length || handed.length || plans.length || teamLines.length || teamLog.length || cardPlans.length || benched.size || quietSet() || quietNext || Object.keys(info).length || Object.keys(finds).length),
+    seated,
+    /** The ask for the wristbands ({ where, at }), or null. */
+    handIn, handBack, handed: () => handed.map((x) => ({ ...x })),
     setPronoun, setGoBy, goDue, unclip, setPassed, setStaffed,
     setHelpLow, asksLow: (id) => helpLow.has(id),
+    readLoud, loudRead: loudReadOut,
+    setPaused, paused: () => (pausedAt ? { at: pausedAt } : null),
+    setWait, waits: () => waitsNow(waits, now()),
+    bandsBack: () => (bandsBack ? { ...bandsBack } : null),
+    /** The spots as staff see them: every one, which are shut tonight, and which are step-free. */
+    places: () => ({ all: [...spots], shut: places?.shut ?? [], easy: spots.filter((s) => easyNow().includes(s)), quieter: spots.filter((s) => quieterNow().includes(s)), staffed: spots.filter((s) => staffedNow().includes(s)), find: Object.fromEntries(spots.map((s) => [s, findOf(s)]).filter(([, t]) => t)) }),
+    setClosed, planCards, dropCardPlan, cardsDue, cardPlans: () => cardPlans.map((x) => ({ ...x })), planNotice, dropPlan, dropLate, sendDue,
+    /** The notices for later tonight, soonest first. */
+    plans: () => plans.map((x) => ({ ...x })),
     /** The team's own board, oldest first, for staff alone. */
     teamBoard: () => teamLines.map((x) => ({ ...x })),
     logAdd, teamLog: () => teamLog.map((x) => ({ ...x })),
     boardAdd, boardDrop,
-    helpOver, helpWaiting, noteOn, replyTo, reportMore, onWay, there, callOff, markComing, takeOn, bench, pulse,
+    helpOver, helpWaiting, noteOn, replyTo, reportMore, onWay, there, callOff, markersOut, markComing, takeOn, bench, pulse,
     isBenched: (id) => benched.has(id),
     hasHelp: (id) => !!openHelp(id),
     /** Is this card closed here tonight: by staff, or LET'S GUESS for want of a quiz. */
     isClosed,
     /** Whether tonight's show brought LET'S GUESS its questions. */
     hasQuiz: () => !!quiz,
+    /** What staff wrote, with the answers, for them alone; null where the show has its own questions. */
+    written: () => (listed ? null : written?.list ?? []),
     fillCard, wrongCard,
     /** The venue card as the people here made it, `hidden` once two said its venue is wrong; null for none. */
     card: () => (card ? { ...cardOut(), hidden: card.hidden } : null),
