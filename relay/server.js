@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createRoom, FEW, handleLedger, HANDLES_MAX, INTENTS, MARKS, SPOTS } from './room.js';
-import { bandShow, headlineOn, meetingOpen, minsToGap, OK_NUMBER, cleanCode, newCode } from './band.js';
+import { LOW_AT, bandNext, bandShow, headlineOn, meetingOpen, minsToGap, minuteOf, OK_NUMBER, cleanCode, newCode } from './band.js';
 import { addressKey } from './address.js';
 import { rolling } from './limits.js';
 import { createMeter, formatLoad, startLine } from './load.js';
@@ -70,6 +70,8 @@ const TELL_GAP_MS = 1000;             // a phone hands over its subscription at 
 const NEAR_TICK_MS = 5000;            // how often each room works out who is near whom
 const PUSH_GAP_MS = 100;              // a room's views go out at most this often: a burst of changes is one push
 const PUSH_SLACK = 4;                 // and a room waits this many times what its pushes cost, so pushing is a quarter of the relay's time at most
+const LOST_MS = 2 * 60_000;           // a wristband not heard from for this long, that did not say it was switching off
+const CALL_LANGS = ['en', 'zh', 'hant'];   // what a sleeping phone may be told in (app/public/sw.js)
 const HELP_ROOM = 20;                 // people let into a full room because they ask for the venue's team
 const LOUD_MS = 30_000;               // an important notice is heard on a wristband through a quiet set for this long
 const TRY_ALERT_MS = 10_000;          // staff try the alert at most this often a venue
@@ -416,6 +418,18 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   // (docs/superpowers/specs/2026-09-29-staff-push-design.md §2).
   const pusher = createPusher({ keys: loadKeys(pushKeysFile), now, allowed: pushAllowed });
 
+  // A moment as the venue's own clock reads it, "20:45": every band's show asks, so each minute is worked out once.
+  const clock24 = new Intl.DateTimeFormat('en-GB', { timeZone: nightTz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const clockSaid = new Map();
+  const clockOf = (ms) => {
+    const minute = Math.floor(ms / 60_000);
+    if (!clockSaid.has(minute)) {
+      if (clockSaid.size > 500) clockSaid.clear();
+      clockSaid.set(minute, clock24.format(ms));
+    }
+    return clockSaid.get(minute);
+  };
+
   /** The quiet corners a venue's show suggests, or the relay's own. */
   function spotsFor(key) {
     const show = shows.find((s) => s.id === key);
@@ -445,7 +459,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       }
       // sound, beat: each person's switches, as their phone last said them. Leaving forgets them; the grace does not.
       // The room reads the relay's clock: a wave's number is the time it was made, so it only goes up.
-      rooms.set(key, { key, room: createRoom({ spots: spotsFor(key), quiz: quizFor(key), clipKind: (ref) => clipKindOf(key, ref), now, ledger: handles }), sockets: new Set(), clips: new Clips(), left: new Map(), heard: new Map(), sound: new Map(), beat: new Map(), staff: new Set() });
+      rooms.set(key, { key, room: createRoom({ spots: spotsFor(key), gapAt: () => gapAt(key), house: houseOf(shows.find((s) => s.id === key)), quiz: quizFor(key), clipKind: (ref) => clipKindOf(key, ref), now, ledger: handles }), sockets: new Set(), clips: new Clips(), left: new Map(), heard: new Map(), sound: new Map(), beat: new Map(), calm: new Map(), dimmer: new Map(), slow: new Map(), tells: new Map(), staff: new Set() });
     }
     return rooms.get(key);
   }
@@ -681,7 +695,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const sound = r?.sound.get(b.person) ?? null;
     const beat = r?.beat.get(b.person) ?? null;
     const calm = r?.calm.get(b.person) ?? null;
+    const slow = r?.slow.get(b.person) ?? null;
+    const dimmer = r?.dimmer.get(b.person) ?? false;
     const waves = view ? r.room.wavesAt(b.person, board) : [];
+    const { next = '', news = 0 } = view ? bandNext({ view, times: view.times ?? r.room.card() ?? shows.find((s) => s.id === b.key), clockOf, now, back: r.room.bandsBack(), battery: b.battery }) : {};
     // A band keeps a switch it is not told of, so one that was hushed is told all of them from then on.
     if (view?.quietSet) b.hushed = true;
     const own = view?.quietSet && !(view.notice?.loud && now - view.notice.at < LOUD_MS) ? HUSHED : b.hushed ? { sound: sound ?? true, beat: beat ?? true, calm: calm ?? false, dimmer } : { sound, beat, calm, dimmer };
@@ -817,6 +834,16 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     return answer(!!meeting && room.finish(b.person, meeting.id, m.say));
   }
 
+  /** COMING or HERE from the wrist, held to say yes: whoever they are meeting is told, as by ON MY WAY and I'M AT THE SPOT on the phone. */
+  function wayFromBand(ws, b, m) {
+    const room = b.person ? rooms.get(b.key)?.room : null;
+    const meeting = room?.has(b.person) && typeof m.number === 'string'
+      ? room.viewFor(b.person).matches.filter((x) => String(x.number) === m.number && !x.finishedAt).sort((x, y) => y.at - x.at)[0] : null;
+    const ok = !!meeting && (m.here === true ? !!meeting.iAmThere || room.there(b.person, meeting.id) : !!meeting.iAmOnWay || room.onWay(b.person, meeting.id));
+    ws.send(JSON.stringify({ t: 'way', ok }));
+    return ok;
+  }
+
   /** HELP from the wrist, held to say yes: the venue's team is asked to come, as from the phone and under its limits. */
   function helpFromBand(ws, b) {
     const r = b.person && staffEntries.has(b.key) ? rooms.get(b.key) : null;
@@ -918,6 +945,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (m.t === 'found' && !foundFromBand(ws, b, m)) return;
     if (m.t === 'clink' && !clinkFromBand(ws, b, m)) return;
     if (m.t === 'finish' && !finishFromBand(ws, b, m)) return;
+    if (m.t === 'help' && !helpFromBand(ws, b)) return;
+    if (m.t === 'way' && !wayFromBand(ws, b, m)) return;
     const r = b.key ? rooms.get(b.key) : null;
     if (r) push(r); else showBand(b);
   }
@@ -1655,6 +1684,16 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         ws.send(JSON.stringify({ t: 'tell', on: !!sub }));
         break;
       }
+      case 'slow':
+        // And for how long its face and a choice on it wait.
+        if (typeof m.on !== 'boolean') return;
+        r.slow.set(me, m.on);
+        break;
+      case 'dimmer':
+        // And for how bright it is.
+        if (typeof m.on !== 'boolean') return;
+        r.dimmer.set(me, m.on);
+        break;
       case 'practice':
         // The wristband guide: while it runs its person is on nobody's list (room.setPractice). Only true or false.
         if (typeof m.on !== 'boolean') return;
@@ -1756,6 +1795,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         r.sound.delete(me);
         r.beat.delete(me);
         r.calm.delete(me);
+        r.dimmer.delete(me);
+        r.slow.delete(me);
         r.tells.delete(me);
         room.callOff(me);
         room.leave(me);
@@ -2093,7 +2134,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (r.once) r.once = new Set([...r.once].filter((x) => !forgotten.includes(x.slice(0, x.indexOf('|')))));
       for (const me of forgotten) {
         for (const [ref, c] of r.clips) if (c.by === me) r.clips.delete(ref);
-        for (const kept of [r.heard, r.sound, r.beat]) kept.delete(me);
+        for (const kept of [r.heard, r.sound, r.beat, r.calm, r.dimmer, r.slow, r.tells]) kept.delete(me);
         // Worn or away: a wristband away now comes back to its owner's phone or to letters, never to last night's person.
         const theirs = bandOf(r.key, me);
         if (theirs) unpairBand(theirs);
@@ -2152,7 +2193,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     return {
       staffKey: staffKey.toString('hex'),
       rooms: [...rooms.values()].map((r) => ({
-        key: r.key, room: r.room.dump(), heard: [...r.heard], sound: [...r.sound], beat: [...r.beat],
+        key: r.key, room: r.room.dump(), heard: [...r.heard], sound: [...r.sound], beat: [...r.beat], calm: [...r.calm], dimmer: [...r.dimmer], slow: [...r.slow], tells: [...r.tells].map(([me, { sub, hush, lang }]) => [me, { sub, hush, lang }]),
         // The video is in its own file; what the night needs to serve it again is here.
         clips: [...r.clips].map(([ref, c]) => [ref, { mime: c.mime, by: c.by, slot: c.slot, at: c.at }]),
       })),
@@ -2253,6 +2294,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       built = {
         rooms: saved.rooms.map((e, i) => ({
           key: String(e.key), room: createRoom({ spots: spotsFor(e.key), gapAt: () => gapAt(String(e.key)), house: houseOf(shows.find((s) => s.id === String(e.key))), quiz: quizFor(String(e.key)), clipKind: (ref) => clipKindOf(String(e.key), ref), now, restore: e.room, ledger: handles, clipKept: (ref) => back[i].has(ref) }),
+          sockets: new Set(), clips: back[i], left: new Map(), heard: new Map(e.heard), sound: new Map(e.sound), beat: new Map(e.beat), calm: new Map(Array.isArray(e.calm) ? e.calm : []), dimmer: new Map(Array.isArray(e.dimmer) ? e.dimmer : []), slow: new Map(Array.isArray(e.slow) ? e.slow : []), tells: new Map((Array.isArray(e.tells) ? e.tells : []).flatMap(([me, t]) => {
+            const sub = subscriptionOf({ endpoint: t?.sub?.endpoint, keys: { p256dh: t?.sub?.p256dh, auth: t?.sub?.auth } }, pushAllowed);
+            return sub ? [[me, { sub, hush: t.hush === true, lang: CALL_LANGS.includes(t.lang) ? t.lang : 'en' }]] : [];
+          })), staff: new Set(),
         })),
         bands: saved.bands.map((e) => Object.assign(makeBand(String(e.id), null), {
           old: !!e.old, key: e.key, person: e.person, secretHash: e.secretHash, everWs: !!e.everWs,

@@ -44,7 +44,7 @@ test('before a mutual yes, a person is a band and a pick — no id, no name, no 
   const { room } = night();
   room.arm('ben', 'hi');
   room.pick('ben', 'Treasure');
-  const seen = JSON.stringify(room.viewFor('ana'));
+  const seen = JSON.stringify(room.viewFor('ana')).replace('"benched":', '');   // a word of the view's own, about ana herself
   for (const secret of ['ben', 'BEN', '@ben']) assert.equal(seen.includes(secret), false, 'ana was shown ' + secret);
   assert.deepEqual(room.viewFor('ana').near.map((p) => [p.band, p.pick]), [['by the stage', 'Treasure']]);
 });
@@ -212,7 +212,15 @@ test('past ninety matches at once the room still answers, with two-digit numbers
   // 105 pairs, each two people meeting only each other: a third on the same card would be an ask to join (groups).
   const ids = Array.from({ length: 210 }, (_, i) => 'q' + i);
   for (const id of ids) { room.join(id); room.arm(id, 'hi'); room.pick(id, 'track ' + id); }
-  const h = (v, t) => room.viewFor(v).near.find((p) => p.pick === 'track ' + t).handle;
+  // A long list comes forty at a time: SHOW OTHERS until the one looked for is in it.
+  const h = (v, t) => {
+    for (let i = 0; i < 12; i += 1) {
+      const it = room.viewFor(v).near.find((p) => p.pick === 'track ' + t);
+      if (it) return it.handle;
+      room.others(v, 'near');
+    }
+    throw new Error(v + ' was never shown ' + t);
+  };
   for (let i = 0; i < ids.length; i += 2) {
     room.wave(ids[i], h(ids[i], ids[i + 1]));
     room.wave(ids[i + 1], h(ids[i + 1], ids[i]));
@@ -479,7 +487,14 @@ test('block is silent and both ways, and ends a match', () => {
   const { room, handleOf } = night();
   const m = meet(room, handleOf, 'ana', 'ben');
   assert.equal(room.block('ben', m.id), true, 'a match can be blocked by its id');
-  assert.deepEqual(room.viewFor('ana').matches, []);
+  assert.deepEqual(room.viewFor('ben').matches, [], 'gone from whoever blocked');
+  // They had not found each other yet, so ana is told not to wait: word for word what CAN'T MAKE IT tells, and nothing of a block.
+  const other = night();
+  const same = meet(other.room, other.handleOf, 'ana', 'ben');
+  other.room.finish('ben', same.id, 'cant');
+  const plain = (r) => JSON.stringify(r.viewFor('ana').matches).replace(/m1-\w+/g, 'm1');
+  assert.match(plain(room), /"cant":true/);
+  assert.equal(plain(room), plain(other.room));
   assert.deepEqual(room.viewFor('ana').near, [], 'ben is gone from ana');
   assert.deepEqual(room.viewFor('ben').near, [], 'and ana from ben');
   assert.equal(JSON.stringify(room.viewFor('ana')).includes('block'), false, 'nothing tells ana why');
@@ -555,6 +570,15 @@ test("found: counted only once both say so, and one side's is never shown to the
     const m = room.viewFor(who).matches[0];
     assert.deepEqual([m.found, m.foundAt], [true, t], who + ': the later of the two');
   }
+});
+
+test('a block after both have found each other takes the match off both', () => {
+  const { room, handleOf } = night();
+  const { id } = meet(room, handleOf, 'ana', 'ben');
+  room.found('ana', id);
+  room.found('ben', id);
+  room.block('ben', id);
+  assert.deepEqual([room.viewFor('ana').matches, room.viewFor('ben').matches], [[], []]);
 });
 
 test('found: only the two of a match say it, the first time is kept, and a match that is gone refuses it', () => {

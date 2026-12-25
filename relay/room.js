@@ -44,7 +44,7 @@
 // tested without a network.
 
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { cleanCode, meetingOpen, newCode, trackKey } from './band.js';
+import { cleanCode, meetingOpen, newCode, ON_WAY_EARLY_MS, trackKey } from './band.js';
 import { INTENTS } from './cards.js';
 import { kindOf, REPLY_MAX, REPORT_KINDS } from './report-kinds.js';
 import { pronounOf, tonguesOf, waysOf } from './ways.js';
@@ -2246,6 +2246,7 @@ export function createRoom({
   function found(viewer, matchId) {
     for (const m of matches.values()) {
       if (m.id !== matchId || (m.a !== viewer && m.b !== viewer)) continue;
+      if (m.cant) return false;   // called off: there is nobody to find
       // In a meeting of more than two, one FOUND counts for every pair the viewer is in: one number, one spot.
       for (const x of matches.values()) {
         if (groupOf(x) !== groupOf(m) || x.finishedAt || (x.a !== viewer && x.b !== viewer)) continue;

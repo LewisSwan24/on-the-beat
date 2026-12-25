@@ -138,6 +138,7 @@ export const SOUNDS = {
   clink: [noise(9000, 6, FULL, 16384), struck(C8, 260, FULL, 90)],
   right: [note(A7, 50), note(C8, 50), fade(D8, 160, FULL, 9830)],
   wrong: [note(A7, 70), rest(30), fade(F7, 220, 19660, 3277)],
+  news: [note(A7, 60), rest(40), note(C8, 60), rest(40), fade(A7, 160, FULL, 9830)],
 };
 
 /** Silence before every sound: a short sound that starts the speaker cold loses its start. */
@@ -159,6 +160,7 @@ export const FLASHES = {
   right: { colour: 'guess', count: 2, on: 150, off: 100 },
   wrong: { colour: 'white', count: 1, on: 250, off: 100 },
   finish: { colour: 'finish', count: 2, on: 150, off: 100 },
+  news: { colour: 'white', count: 3, on: 200, off: 200 },
 };
 
 /**
@@ -182,7 +184,7 @@ function readShow(s) {
     rev: Number.isInteger(s.rev) ? s.rev : 0,
     closed: typeof s.closed === 'string' ? s.closed.split(',') : [],
     was: str(s.was),
-    finish: str(s.finish), number: str(s.number),
+    finish: str(s.finish), way: str(s.way), here: s.here === true, help: s.help === true, number: str(s.number), next: str(s.next),
   };
 }
 
@@ -234,9 +236,11 @@ export function createWrist({ key }) {
   let wakeUntil = 0;
   const k1 = { down: false, since: 0, fired: false };
   const k2 = { down: false, since: 0, fired: false };
-  let mode = 'rest';          // rest | look | choosing | sending | result | waves | waveback | found | asking | unpairing | finishing
-  let asking = '';            // what asking asks about: unpair | finish
-  let preview = '';           // a card | off | finish | unpair
+  let mode = 'rest';          // rest | look | choosing | sending | result | waves | waveback | found | asking | unpairing | finishing | helping | coming
+  let asking = '';            // what asking asks about: unpair | finish | help | way
+  let askAbout = '';          // the number of the meeting COMING? or FINISH? is about, as it was when the question came up
+  let askHere = false;        // whether what is asked is HERE?, not COMING?: as it was when the question came up
+  let preview = '';           // a card | off | way | finish | help | unpair
   let fromQuiet = false;
   let frozen = false;
   let stepAt = 0, basis = 0, sentAt = 0, resultUntil = 0;
@@ -250,6 +254,8 @@ export function createWrist({ key }) {
   let due = [];               // sounds started since sounds() was last asked
   let soundOn = true;         // the person's switch, as the last show that said it had it (rule 3)
   let silent = false;         // NOT NOW, for the sake of silence (rule 1)
+  let slowOn = false;         // the person's more-time switch, the same way: paced()
+  let calmOn = false;         // the person's calm switch, the same way: a call is one steady colour, and nothing blinks
   let beatOn = true;          // the person's beat switch, as the last show that said it had it (beat §1)
   // The beat (beat §2): the tracker, whether it has been listening, and its last two pulses, the newer perhaps due.
   const tracker = createTracker();
@@ -268,6 +274,7 @@ export function createWrist({ key }) {
   let foundPlayed = 0;
   // The opener its person called (FIRST SONG?): when the naming last played for was, until a show about them names none.
   let calledItPlayed = 0;
+  let newsPlayed = 0;
   // LET'S GUESS: how many answers had played, until a show about the person names none.
   let guessedPlayed = 0;
   // LET'S FINISH: when the finish and the not yet last played for were, until a show about the person names none.
@@ -279,6 +286,9 @@ export function createWrist({ key }) {
   let pairCode = '';
   let waitAt = null;
   let hintUntil = 0;
+  let clockMin = -1;      // the venue's time as last said, in minutes past midnight; -1 while it has not been
+  let clockAt = 0;        // when that was
+  let clockUp = false;    // FACE pressed again: the time is on the face
   // FACE went down on the check, or on FINISH?: held to HOLD_MS it turns the check away or says not yet, and it ends
   // with that face.
   let awayKey = false;
@@ -302,7 +312,7 @@ export function createWrist({ key }) {
   const current = () => (quiet.pending || show?.quiet ? 'notnow' : show?.armed || 'off');
   const pct = () => (battery >= 0 ? battery + '%' : '');
   /** The band listens for the beat: a lit card could pulse, the switch is on, and it is not NOT NOW (beat §2). */
-  const listening = (now) => beatOn && !!show && lit(show) && show.kind !== 'meet' && !stale(now) && current() !== 'notnow';
+  const listening = (now) => beatOn && !calmOn && !!show && lit(show) && show.kind !== 'meet' && !stale(now) && current() !== 'notnow';
 
   /** Not listening, the band forgets the beat it had: its microphone is closed. */
   function listen(now) {
@@ -392,9 +402,12 @@ export function createWrist({ key }) {
     return words('NO SIGNAL', pct() ? 'NO RELAY - ' + pct() : 'NO RELAY', 'black', 'text2', LIGHT_AWAKE);
   }
 
+  /** A time the wearer reads or decides in: twice as long for someone who asked for more of it. */
+  const paced = (ms) => (slowOn ? ms * 2 : ms);
+
   /** A press shows the face for WAKE_MS; the waiting face, which sleeps, stays lit PAIR_AWAKE_MS from it. */
   function wake(now) {
-    wakeUntil = now + WAKE_MS;
+    wakeUntil = now + paced(WAKE_MS);
     if (show?.kind === 'waiting') litUntil = now + PAIR_AWAKE_MS;
   }
 
@@ -446,13 +459,13 @@ export function createWrist({ key }) {
   function result(now, w) {
     mode = 'result';
     word = w;
-    resultUntil = now + RESULT_MS;
+    resultUntil = now + paced(RESULT_MS);
     preview = '';
     frozen = false;
     if (silent) return;
     if (w === 'SET') react('up', 'set', 0, choice);
     else if (w === 'CHANGED') react('fall', 'changed');
-    else if (w === 'ASKED') react('up');  // LET'S FINISH reached the other person: their answer comes as a show
+    else if (w === 'ASKED' || w === 'TOLD') react('up');  // LET'S FINISH reached the other person: their answer comes as a show
     else react('low', 'notsent');
   }
 
@@ -460,8 +473,8 @@ export function createWrist({ key }) {
   function commit(now, held = false) {
     if (frozen) return;
     if (preview === current() || !link.up) { rest(); return; }
-    // UNPAIR and FINISH are not sent on their own: they ask first, and only a SIDE hold there says yes.
-    if (preview === 'unpair' || preview === 'finish') { asking = preview; mode = 'asking'; stepAt = now; return; }
+    // UNPAIR, COMING, FINISH and HELP are not sent on their own: they ask first, and only a SIDE hold there says yes.
+    if (['unpair', 'way', 'finish', 'help'].includes(preview)) { asking = preview; askHere = show.here; askAbout = (preview === 'way' ? show.way : show.finish) || ''; mode = 'asking'; stepAt = now; return; }
     choice = preview === 'off' ? '' : preview;
     send({ t: 'set', intent: choice || null, basis });
     mode = 'sending';
@@ -498,9 +511,29 @@ export function createWrist({ key }) {
   /** A SIDE hold on FINISH?: ask the other person, about the meeting the show offers. Out of reach, NOT SENT at once. */
   function finishNow(now) {
     if (!link.up) { result(now, 'NOT SENT'); return; }
-    if (!show.finish) { rest(); return; }  // no longer offered: nothing to ask about
+    if (!show.finish || show.finish !== askAbout) { rest(); return; }  // no longer offered, or another meeting's by now
     send({ t: 'finish', number: show.finish, say: 'ask' });
     mode = 'finishing';
+    sentAt = now;
+    react('double');
+  }
+
+  /** A SIDE hold on HELP?: the venue's team is asked to come to this person. Out of reach, NOT SENT at once. */
+  function helpNow(now) {
+    if (!link.up) { result(now, 'NOT SENT'); return; }
+    if (!show.help) { rest(); return; }  // no team here to ask
+    send({ t: 'help' });
+    mode = 'helping';
+    sentAt = now;
+    react('double');
+  }
+
+  /** A SIDE hold on COMING?, or on HERE? once that was said: whoever this person is meeting is told. Out of reach, NOT SENT at once. */
+  function comingNow(now) {
+    if (!link.up) { result(now, 'NOT SENT'); return; }
+    if (!show.way || show.way !== askAbout || show.here !== askHere) { rest(); return; }  // no longer what was asked: found, over, moved, or said already
+    send({ t: 'way', number: show.way, ...(askHere ? { here: true } : {}) });
+    mode = 'coming';
     sentAt = now;
     react('double');
   }
@@ -512,16 +545,21 @@ export function createWrist({ key }) {
     react('double');
   }
 
-  /** Where SIDE steps in the chooser: cardAfter(), with FINISH between OFF and UNPAIR while the show offers a meeting. */
+  /**
+   * Where SIDE steps in the chooser: cardAfter(), with three between OFF and UNPAIR: COMING while someone is still
+   * to be met, FINISH while the show offers a meeting, and HELP where the venue has a team.
+   */
   function stepAfter(from) {
-    if (from === 'off' && show.finish) return 'finish';
-    if (from === 'finish') return 'unpair';
+    if (from === 'off' && show.way) return 'way';
+    if (['off', 'way'].includes(from) && show.finish) return 'finish';
+    if (['off', 'way', 'finish'].includes(from) && show.help) return 'help';
+    if (['way', 'finish', 'help'].includes(from)) return 'unpair';
     return cardAfter(from, show.closed);
   }
 
   function step(now) {
-    if (k1.down || frozen || mode === 'sending' || mode === 'waveback' || mode === 'unpairing' || mode === 'finishing') return;
-    // A SIDE press on UNPAIR? or FINISH? calls it off.
+    if (k1.down || frozen || mode === 'sending' || mode === 'waveback' || mode === 'unpairing' || mode === 'finishing' || mode === 'helping' || mode === 'coming') return;
+    // A SIDE press on UNPAIR?, COMING?, FINISH? or HELP? calls it off.
     if (mode === 'asking') { rest(); wake(now); return; }
     if (mode === 'result') rest();
     if (mode === 'rest') {
@@ -537,8 +575,8 @@ export function createWrist({ key }) {
       const cur = current();
       fromQuiet = cur === 'notnow';
       preview = fromQuiet ? backTo(show.was, show.closed) : stepAfter(cur);   // out of NOT NOW: the card they had
-      // From READY, the first card, not FINISH or UNPAIR.
-      if (preview === 'unpair' || preview === 'finish') preview = cardAfter('unpair', show.closed);
+      // From READY, the first card, not COMING, FINISH, HELP or UNPAIR.
+      if (['unpair', 'way', 'finish', 'help'].includes(preview)) preview = cardAfter('unpair', show.closed);
       mode = 'choosing';
       stepAt = now;
       return;
@@ -552,7 +590,7 @@ export function createWrist({ key }) {
     // With no Wi-Fi, once the face says so, the hold asks for Wi-Fi setup ('SETUP' in what is taken). The
     // stand-in always has its Wi-Fi, so only the band ever asks; a blip under a meeting leaves FOUND alone.
     if (!wifi && !link.up && (stale(now) || mode === 'look')) { out.push('SETUP'); return; }
-    if (mode === 'asking') (asking === 'finish' ? finishNow : unpairNow)(now);
+    if (mode === 'asking') (asking === 'finish' ? finishNow : asking === 'help' ? helpNow : asking === 'way' ? comingNow : unpairNow)(now);
     else if (mode === 'choosing') commit(now, true);
     else if (mode === 'waves') waveBack(now);
     else if (mode === 'look') comeBack(now) || (stepAt = now);
@@ -593,15 +631,15 @@ export function createWrist({ key }) {
     if (k2.down && !k2.fired && now - k2.since >= HOLD_MS) { k2.fired = true; if (!waveFlashing(now)) sideHeld(now); }
     if (quiet.pending && !quiet.sent && link.up) { send({ t: 'hold' }); quiet.sent = true; quiet.at = now; }
     if (quiet.pending && quiet.sent && now - quiet.at >= QUIET_CONFIRM_MS) quiet.pending = false;
-    if ((mode === 'look' || mode === 'waves' || mode === 'asking') && now - stepAt >= CHOOSE_MS) rest();
+    if ((mode === 'look' || mode === 'waves' || mode === 'asking') && now - stepAt >= paced(CHOOSE_MS)) rest();
     else if (mode === 'choosing' && !frozen) {
-      if (!fromQuiet && now - stepAt >= COMMIT_MS) commit(now);
-      else if (fromQuiet && now - stepAt >= CHOOSE_MS) rest();
+      if (!fromQuiet && now - stepAt >= paced(COMMIT_MS)) commit(now);
+      else if (fromQuiet && now - stepAt >= paced(CHOOSE_MS)) rest();
     } else if (mode === 'sending' && now - sentAt >= CONFIRM_MS) {
       result(now, 'NOT SENT');
       if (link.up) { out.push('DROP'); closed(now); }
       if (fromQuiet) { quiet.pending = true; quiet.sent = false; }
-    } else if ((mode === 'waveback' || mode === 'found' || mode === 'unpairing' || mode === 'finishing') && now - sentAt >= CONFIRM_MS) {
+    } else if ((mode === 'waveback' || mode === 'found' || mode === 'unpairing' || mode === 'finishing' || mode === 'helping' || mode === 'coming') && now - sentAt >= CONFIRM_MS) {
       // As for a choice: NOT SENT, and the socket dropped, so a wave, a found, an unpair or a finish stuck in it can no
       // longer land.
       result(now, 'NOT SENT');
@@ -627,7 +665,7 @@ export function createWrist({ key }) {
     s.since = now;
     s.fired = false;
     if (k === 1 && (mode === 'look' || mode === 'choosing')) frozen = true;
-    if (k === 1 && mode === 'asking') rest();  // FACE going down on UNPAIR? or FINISH? calls it off
+    if (k === 1 && mode === 'asking') rest();  // FACE going down on UNPAIR?, COMING?, FINISH? or HELP? calls it off
     if (k === 1) awayKey = false;
     // During a wave's flashes a key only ticks: a meeting calling underneath is answered after them.
     const whole = waveFlashing(now);
@@ -666,11 +704,24 @@ export function createWrist({ key }) {
       else if (k === 2) step(now);
       else if (opensWaves()) { mode = 'waves'; stepAt = now; }
       else {
+        // Pressed again while its words are up, FACE says the time; once more, and the words are back.
+        const again = mode === 'rest' && !frozen && now < wakeUntil;
         if (frozen) rest();
         wake(now);
+        clockUp = again && !clockUp && clockFace(now);
       }
     }
     settle(now);
+  }
+
+  /** Where a second press may say the time: on a card or READY and NOT NOW, never over a number or a question. */
+  function clockFace(now) {
+    if (clockMin < 0 || !show || stale(now)) return false;
+    return show.kind === 'off' ? !show.away : lit(show) && !['meet', 'finish', 'test'].includes(show.kind);
+  }
+  function clockWords(now) {
+    const at = (clockMin + Math.floor((now - clockAt) / 60_000)) % 1440;
+    return String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0');
   }
 
   function linkUp(now) {
@@ -744,6 +795,16 @@ export function createWrist({ key }) {
       if (mode === 'finishing') result(now, m.ok ? 'ASKED' : 'NOT SENT');
       return;
     }
+    // The relay's answer to HELP: the venue's team has it, or it does not.
+    if (m.t === 'help' && typeof m.ok === 'boolean') {
+      if (mode === 'helping') result(now, m.ok ? 'ASKED' : 'NOT SENT');
+      return;
+    }
+    // The relay's answer to COMING: the other person has been told, or not.
+    if (m.t === 'way' && typeof m.ok === 'boolean') {
+      if (mode === 'coming') result(now, m.ok ? 'TOLD' : 'NOT SENT');
+      return;
+    }
     if (m.t !== 'show' || !m.show || typeof m.show !== 'object') return;
     const was = show;
     const wasSilent = silent;
@@ -753,6 +814,7 @@ export function createWrist({ key }) {
     const calledIt = readWhen(m.show, 'calledIt');
     const finished = readWhen(m.show, 'finished');
     const notYet = readWhen(m.show, 'notYet');
+    const news = readWhen(m.show, 'news');
     const guessed = readGuessed(m.show);
     // A FACE hold on the check, or on FINISH?, ends with that face: letting go, or holding on, does nothing more.
     if (awayKey && (show.kind !== was?.kind || show.big !== was?.big || show.number !== was?.number)) { awayKey = false; k1.fired = true; }
@@ -761,6 +823,10 @@ export function createWrist({ key }) {
     // A show's own switch counts for what it causes. One that is not true or false is not said.
     if (typeof m.show.sound === 'boolean') soundOn = m.show.sound;
     if (typeof m.show.beat === 'boolean') beatOn = m.show.beat;
+    if (typeof m.show.calm === 'boolean') calmOn = m.show.calm;
+    if (typeof m.show.slow === 'boolean') slowOn = m.show.slow;
+    // The venue's time, in minutes past midnight: the band counts on from it.
+    if (Number.isInteger(m.show.clock) && m.show.clock >= 0 && m.show.clock < 1440) { clockMin = m.show.clock; clockAt = now; }
     if (show.kind === 'pairing') {
       // The band is nobody's: NOT NOW is over, and no meeting is anyone's.
       const wasPaired = !!secret;
@@ -774,6 +840,8 @@ export function createWrist({ key }) {
       if (wasPaired) playWarn();                          // unpaired; the letters end any choice, so at once
       soundOn = true;                                     // after the letters' own reactions
       beatOn = true;
+      calmOn = false;
+      slowOn = false;
       // New letters light for PAIR_AWAKE_MS; the same letters again (a reconnect) do not.
       if (show.code !== pairCode) { pairCode = show.code; litUntil = now + PAIR_AWAKE_MS; }
     } else pairCode = '';
@@ -844,6 +912,12 @@ export function createWrist({ key }) {
       notYetPlayed = notYet;
       react('fall', null, 1);
     } else if (!notYet && personal()) notYetPlayed = 0;
+    // The venue said something (a notice, or that help is on the way): once each, and the face wakes to say so.
+    if (news && news !== newsPlayed) {
+      newsPlayed = news;
+      react('news', 'news', 1);
+      wake(now);
+    } else if (!news && personal()) newsPlayed = 0;
     // After a meeting's jingle. A wave call already under way takes the new wave in; the open wave face counts it.
     if (newer && !waveCalling() && mode !== 'waves') callWave();
   }
@@ -855,6 +929,7 @@ export function createWrist({ key }) {
     const s = quiet.pending ? { ...readShow({}), quiet: true } : offline || !show ? readShow({}) : show;
     let big = '';
     let small = '';
+    const next = awake ? s.next.toUpperCase() : '';   // what comes next tonight, where the relay said
     if (s.kind === 'pairing') big = s.code;
     else if (s.kind === 'check') { big = s.big; small = 'ON YOUR PHONE?'; }
     else if (s.kind === 'finish') { big = s.big; small = s.small; }  // the other person asked to finish: the relay's own words
@@ -862,14 +937,15 @@ export function createWrist({ key }) {
     else if (lit(s)) {
       big = s.big;
       // Woken, the meeting face says what a SIDE hold does there.
-      small = s.kind === 'meet' && awake && s.small === 'MEET' ? 'HOLD SIDE: FOUND' : s.small.toUpperCase();
+      small = s.kind === 'meet' && awake && s.small === 'MEET' ? 'HOLD SIDE: FOUND' : s.kind !== 'meet' && next ? next : s.small.toUpperCase();
     }
     else if (s.kind === 'off' && awake) {
       if (offline) ({ big, small } = noSignal());
-      else if (s.quiet) { big = 'NOT NOW'; small = pct(); }
+      else if (s.quiet) { big = 'NOT NOW'; small = next || pct(); }
       else if (s.away) { big = 'OPEN YOUR PHONE'; small = 'TO COME BACK'; }
-      else { big = 'READY'; small = pct(); }
+      else { big = 'READY'; small = next || pct(); }
     }
+    if (clockUp && awake && clockFace(now)) { big = clockWords(now); small = pct(); }
     let light = s.kind === 'test' || s.kind === 'finish' ? LIGHT_FULL
       : lit(s) ? (s.dim ? LIGHT_DIM : LIGHT_FULL)
       : s.kind === 'pairing' || s.kind === 'check' ? LIGHT_PAIR
@@ -899,13 +975,19 @@ export function createWrist({ key }) {
       f = preview === 'off' ? words('OFF', small, 'black', 'text2', LIGHT_AWAKE)
         : preview === 'unpair' ? words('UNPAIR', small, 'black', 'text2', LIGHT_AWAKE)
         : preview === 'finish' ? words('FINISH', small, 'black', 'finish', LIGHT_AWAKE)
+        : preview === 'way' ? words(show.here ? 'HERE' : 'COMING', small, 'black', 'text2', LIGHT_AWAKE)
+        : preview === 'help' ? words('GET HELP', small, 'black', 'text2', LIGHT_AWAKE)
         : words(CARD_WORDS[preview], small, 'black', preview, LIGHT_AWAKE);
     } else if (mode === 'asking') {
-      f = words(asking === 'finish' ? 'FINISH?' : 'UNPAIR?', 'HOLD SIDE: YES', 'black', 'text2', LIGHT_AWAKE);
+      f = words(asking === 'finish' ? 'FINISH?' : asking === 'help' ? 'GET HELP?' : asking === 'way' ? (askHere ? 'HERE?' : 'COMING?') : 'UNPAIR?', 'HOLD SIDE: YES', 'black', 'text2', LIGHT_AWAKE);
     } else if (mode === 'unpairing') {
       f = words('UNPAIR', 'SENDING', 'black', 'text2', LIGHT_AWAKE);
     } else if (mode === 'finishing') {
       f = words('FINISH', 'SENDING', 'black', 'text2', LIGHT_AWAKE);
+    } else if (mode === 'helping') {
+      f = words('GET HELP', 'SENDING', 'black', 'text2', LIGHT_AWAKE);
+    } else if (mode === 'coming') {
+      f = words(askHere ? 'HERE' : 'COMING', 'SENDING', 'black', 'text2', LIGHT_AWAKE);
     } else if (mode === 'waves') {
       // As the chooser shows HI, in its own words: that someone waved, and how many wait. Never who.
       const count = waves.n > 9 ? '9+' : String(waves.n);
@@ -923,7 +1005,7 @@ export function createWrist({ key }) {
       f = { ...f, small: 'KEEP HOLDING', bar: Math.min(99, Math.floor(((now - k1.since) * 100) / HOLD_MS)), light: Math.max(f.light, LIGHT_AWAKE) };
     }
     // A call blinks: the meeting face as it is, then off. A flash, while it lasts, is drawn over it.
-    if (blinking(now) && (now - callAt) % (2 * BLINK_MS) >= BLINK_MS) f = { ...f, light: LIGHT_OFF };
+    if (!calmOn && blinking(now) && (now - callAt) % (2 * BLINK_MS) >= BLINK_MS) f = { ...f, light: LIGHT_OFF };
     return withCorner(flashOver(f, now), battery);
   }
 
@@ -939,7 +1021,8 @@ export function createWrist({ key }) {
     const { count, on, off } = playing.flash;
     const t = now - playing.at;
     if (t < 0 || t >= count * (on + off)) return f;
-    return t % (on + off) < on
+    // Calm: the same colour for the same time, without going dark in between.
+    return calmOn || t % (on + off) < on
       ? { big: '', small: '', field: playing.colour, ink: 'ink', light: LIGHT_FULL, bar: -1, code: '' }
       : { ...f, light: LIGHT_OFF };
   }

@@ -25,9 +25,11 @@ export function meetingOpen(m, now) {
 export const FOUND_SHOW_MS = 60_000;  // found by both: a band still plays it this long, if it was out of reach
 export const CALLED_SHOW_MS = 60_000; // the opener named: a band whose person called it still plays it this long
 export const GUESSED_SHOW_MS = 20_000; // LET'S GUESS: an answer, right or wrong, still plays this long after it was given
+export const ON_WAY_EARLY_MS = 20 * 60_000;   // how long before a meeting set for later someone may say they are on their way
 // LET'S FINISH: a meeting finished, or a not yet said to the one who asked, plays once on the band within this long.
 export const FINISHED_SHOW_MS = 20_000;
 export const SCORE_SHOW_MS = 8_000;    // and after the last one, LET'S GUESS on the band shows the score this long
+export const LOW_AT = 20;             // a wristband at this battery or under may not last the night: its person and the team are told
 export const DIM_AT = 15;             // percent; at or below it the light drops to half
 
 /** A track as the words that make it the song, as the phone matches it (app/lib/opener.js trackKey()). */
@@ -90,24 +92,26 @@ const short = (s, n) => {
  * answered and whether the last was right (`guessed`), so their band plays it once. For SCORE_SHOW_MS after the last,
  * the card's face shows the score ("4 / 5", "RIGHT") instead of its own words.
  */
-export function bandShow({ view = null, battery = null, code = null, check = null, waiting = false, testUntil = 0, sound = null, beat = null, waves = [], now = Date.now() }) {
+export function bandShow({ view = null, battery = null, code = null, check = null, waiting = false, testUntil = 0, sound = null, beat = null, calm = null, slow = null, dimmer = false, waves = [], next = '', news = 0, team = false, now = Date.now() }) {
   if (check) return { kind: 'check', big: String(check) };
   if (code) return { kind: 'pairing', code };
   if (waiting) return { kind: 'waiting' };
-  const said = { ...(sound === null ? {} : { sound }), ...(beat === null ? {} : { beat }) };
+  const said = { ...(sound === null ? {} : { sound }), ...(beat === null ? {} : { beat }), ...(calm === null ? {} : { calm }), ...(slow === null ? {} : { slow }) };
   if (testUntil > now) return { kind: 'test', ...said };
-  const dim = battery !== null && battery <= DIM_AT;
+  const dim = dimmer || (battery !== null && battery <= DIM_AT);
   if (!view) return { kind: 'off', battery, away: true, ...said };
   // The cards the venue closed tonight, so SIDE steps over them: said only when there are some.
   const closed = view.cards ? INTENTS.filter((id) => !view.cards.includes(id)) : [];
   // LET'S FINISH from the wrist: the newest meeting not finished, unless its ask is already theirs and waiting.
   const open = view.matches.filter((m) => !m.finishedAt).sort((a, b) => b.at - a.at)[0];
   const fin = open && open.finishAsked !== 'you' ? { finish: String(open.number) } : {};
-  const about = { armed: view.me.armed ?? null, rev: view.me.rev ?? 0, ...(closed.length ? { closed: closed.join(',') } : {}), ...fin, ...said };
+  // COMING from the wrist: the same meeting, while they are still to find each other; and once that was said, HERE.
+  const way = open && !open.foundAt && !open.iAmThere && (open.meetAt ?? 0) <= now + ON_WAY_EARLY_MS ? { way: String(open.number), ...(open.iAmOnWay ? { here: true } : {}) } : {};
+  const about = { armed: view.me.armed ?? null, rev: view.me.rev ?? 0, ...(next ? { next } : {}), ...(news ? { news: { n: news } } : {}), ...(closed.length ? { closed: closed.join(',') } : {}), ...way, ...fin, ...(team ? { help: true } : {}), ...said };
   // NOT NOW is black, completely. Nothing broadcasting, and nothing to read. It does say which card one SIDE hold
   // comes back to (N3), when there is one.
   if (view.me.invisible) {
-    const { finish: _, ...quiet } = about;
+    const { finish: _, way: __, here: ___, ...quiet } = about;
     return { kind: 'off', battery, quiet: true, ...quiet, ...(view.me.was ? { was: view.me.was } : {}) };
   }
   // The venue's team paused the app: no card, no number, nothing to answer. Help still can be asked for.
@@ -145,6 +149,8 @@ export function bandShow({ view = null, battery = null, code = null, check = nul
   const meet = view.matches
     .filter((m) => meetingOpen(m, now))
     .sort((a, b) => (b.meetAt ?? b.at) - (a.meetAt ?? a.at))[0];
+  // What was said just now stands on the number's small line for its half a minute: a band shows `next` on no meeting.
+  if (meet) return { kind: 'meet', intent: meet.intent, big: String(meet.number), small: news && next ? next : meet.found ? 'FOUND: WAITING' : meet.there && now - meet.there < THERE_SHOW_MS ? "THEY'RE HERE" : meet.onWay && now - meet.onWay < ON_WAY_SHOW_MS ? "THEY'RE COMING" : 'MEET', dim, ...about, ...waved, ...plays };
   const card = cardOf(view.me.armed);
   if (!card) return { kind: 'off', battery, ...about, ...plays };
   if (card.id === 'guess' && quiz?.done && lately(SCORE_SHOW_MS)) {
@@ -172,6 +178,9 @@ const friendAsks = (view, now) => {
 
 /** What a friend's word says on the wrist, for half a minute. `ok?` has a face of its own, and all good says nothing. */
 const DUO_LINES = { come: 'FRIEND: COME', wait: 'FRIEND: WAIT', going: 'FRIEND: LEAVING' };
+const NEWS_SHOW_MS = 30_000;
+const NEXT_NAMES = [['doors', 'DOORS'], ['support', 'SUPPORT'], ['break', 'BREAK'], ['headline', 'HEADLINE'], ['end', 'END']];
+
 /**
  * What a woken band says under its card, and when the venue last spoke to its person: help on the way or a notice for
  * half a minute, else the meeting set for later, else the next thing in the show. `times` are the show's, those it was
@@ -219,6 +228,8 @@ export function bandNext({ view, times, clockOf, now, back = null, battery = nul
 
 /** A clock time as minutes into its night, which ends at six. */
 const mins = (t) => { const [h, m] = t.split(':').map(Number); return (h < 6 ? h + 24 : h) * 60 + m; };
+/** A clock time as minutes past midnight, as a band is told it. */
+export const minuteOf = (t) => { const [h, m] = t.split(':').map(Number); return (h % 24) * 60 + m; };
 const isClock = (t) => /^\d{1,2}:\d{2}$/.test(t ?? '');
 
 /**

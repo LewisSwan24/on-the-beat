@@ -110,6 +110,7 @@ constexpr Segment WAVING[] = {slide(HZ_F7, HZ_D8, 120)};
 constexpr Segment CLINK[] = {noise(9000, 6, FULL, 16384), struck(HZ_C8, 260, FULL, 90)};
 constexpr Segment RIGHT[] = {note(HZ_A7, 50), note(HZ_C8, 50), fade(HZ_D8, 160, FULL, 9830)};
 constexpr Segment WRONG[] = {note(HZ_A7, 70), rest(30), fade(HZ_F7, 220, 19660, 3277)};
+constexpr Segment NEWS[] = {note(HZ_A7, 60), rest(40), note(HZ_C8, 60), rest(40), fade(HZ_A7, 160, FULL, 9830)};
 template <size_t N>
 constexpr Sound sound(const char* name, const Segment (&segments)[N]) { return {name, segments, N}; }
 }  // namespace detail
@@ -120,7 +121,7 @@ constexpr Sound SOUNDS[] = {
     detail::sound("ask", detail::ASK),       detail::sound("jingle", detail::JINGLE), detail::sound("warn", detail::WARN),
     detail::sound("hello", detail::HELLO),   detail::sound("found", detail::FOUND),   detail::sound("calledit", detail::CALLEDIT),
     detail::sound("waving", detail::WAVING), detail::sound("clink", detail::CLINK),   detail::sound("right", detail::RIGHT),
-    detail::sound("wrong", detail::WRONG),
+    detail::sound("wrong", detail::WRONG),   detail::sound("news", detail::NEWS),
 };
 
 inline const Sound* soundFor(const std::string& name) {
@@ -235,6 +236,7 @@ constexpr Flash FLASHES[] = {
     {"warn", "orange", 2, 350, 250},    {"check", "white", 2, 150, 100},   {"wave", "hi", 3, 500, 500},
     {"found", "card", 3, 200, 150},     {"calledit", "song", 3, 200, 150},  {"right", "guess", 2, 150, 100},
     {"wrong", "white", 1, 250, 100},    {"finish", "finish", 2, 150, 100},
+    {"news", "white", 3, 200, 200},
 };
 
 inline const Flash* flashFor(const std::string& name) {
@@ -334,11 +336,16 @@ struct Show {
   std::string closed;     // the cards the venue closed tonight, as the relay lists them ("song,dance"); empty for none
   std::string was;        // in NOT NOW, the card one SIDE hold comes back to (N3); empty for none
   std::string finish;     // the meeting LET'S FINISH may ask about, two digits; empty for none
+  std::string way;        // the meeting COMING may say this person is on the way to, two digits; empty for none
+  bool here = false;      // that was said, so what is offered next is HERE: at the spot, and waiting
+  bool help = false;      // the venue has a team that may be asked to come: HELP is in the chooser
   std::string number;     // on the asked face (kind finish): the meeting the other person asked to finish
+  std::string next;       // what comes next tonight, said on a woken face ("BREAK 20:45"); empty for none
   bool operator==(const Show& o) const {
     return kind == o.kind && intent == o.intent && big == o.big && small == o.small && code == o.code &&
            dim == o.dim && quiet == o.quiet && away == o.away && hasArmed == o.hasArmed && armed == o.armed &&
-           rev == o.rev && closed == o.closed && was == o.was && finish == o.finish && number == o.number;
+           rev == o.rev && closed == o.closed && was == o.was && finish == o.finish && number == o.number &&
+           way == o.way && here == o.here && help == o.help && next == o.next;
   }
   bool operator!=(const Show& o) const { return !(*this == o); }
 };
@@ -598,12 +605,16 @@ struct Frame {
   Show show;
   int sound = -1;          // the show's sound switch: 1 on, 0 off, -1 not said (so not part of the Show)
   int beat = -1;           // the show's beat switch, the same way
+  int calm = -1;           // the show's calm switch, the same way: no blinking and no flashing
+  int slow = -1;           // the show's more-time switch, the same way: the face and a choice wait twice as long
+  int clock = -1;          // the venue's time in minutes past midnight, -1 not said (so not part of the Show)
   Waves waves;             // the show's waves, nobody unless said (so not part of the Show either)
   Found found;             // the show's found, none unless said (nor this)
   int64_t calledIt = 0;    // the show's calledIt: when the opener its person called was named, 0 unless said
   Guessed guessed;         // the show's guessed: n 0 unless said with a whole number and a true or false
   int64_t finished = 0;    // the show's finished: when a meeting of its person's finished, 0 unless said
   int64_t notYet = 0;      // the show's notYet: when the other said not yet to its person's ask, 0 unless said
+  int64_t news = 0;        // the show's news: when the venue last said something to its person, 0 unless said
   std::string why;
   bool hasOk = false;      // {t:'set', ok:false, why}: the relay refused a choice
   bool ok = true;
@@ -651,10 +662,14 @@ inline bool readFrame(const std::string& text, Frame& f) {
       if (k == "closed") return text_(s.closed, 64);
       if (k == "was") return text_(s.was, 16);
       if (k == "finish") return text_(s.finish, 8);
+      if (k == "way") return text_(s.way, 8);
       if (k == "number") return text_(s.number, 8);
+      if (k == "next") return text_(s.next, 32);
       if (k == "dim") return flag(s.dim);
       if (k == "quiet") return flag(s.quiet);
       if (k == "away") return flag(s.away);
+      if (k == "help") return flag(s.help);
+      if (k == "here") return flag(s.here);
       if (k == "armed") {
         // null says "nothing armed", which is not the same as not saying.
         if (r.peek('n')) {
@@ -688,6 +703,27 @@ inline bool readFrame(const std::string& text, Frame& f) {
         f.beat = on ? 1 : 0;
         return true;
       }
+      if (k == "clock") {
+        int64_t v = 0;
+        bool whole = false;
+        if (!r.integer(v, whole)) return r.skip();
+        if (whole && v >= 0 && v < 1440) f.clock = static_cast<int>(v);
+        return true;
+      }
+      if (k == "slow") {
+        if (!r.peek('t') && !r.peek('f')) return r.skip();
+        bool on = false;
+        if (!r.boolean(on)) return false;
+        f.slow = on ? 1 : 0;
+        return true;
+      }
+      if (k == "calm") {
+        if (!r.peek('t') && !r.peek('f')) return r.skip();
+        bool on = false;
+        if (!r.boolean(on)) return false;
+        f.calm = on ? 1 : 0;
+        return true;
+      }
       if (k == "waves") {
         if (!r.peek('{')) return r.skip();
         return r.object([&](const std::string& w) {
@@ -706,9 +742,9 @@ inline bool readFrame(const std::string& text, Frame& f) {
           return true;
         });
       }
-      if (k == "calledIt" || k == "finished" || k == "notYet") {
+      if (k == "calledIt" || k == "finished" || k == "notYet" || k == "news") {
         if (!r.peek('{')) return r.skip();
-        int64_t& out = k == "calledIt" ? f.calledIt : k == "finished" ? f.finished : f.notYet;
+        int64_t& out = k == "calledIt" ? f.calledIt : k == "finished" ? f.finished : k == "news" ? f.news : f.notYet;
         return r.object([&](const std::string& w) {
           if (w != "n") return r.skip();
           int64_t v = 0;
@@ -915,7 +951,9 @@ inline Words wordsFor(const Face& f, bool awake, int battery, Signal signal) {
   if (s.kind == "check") return {s.big, "ON YOUR PHONE?"};
   if (s.kind == "finish") return {s.big, s.small};  // the other person asked to finish: the relay's own words
   if (s.kind == "waiting") return {"OPEN YOUR PHONE", "OR SWITCH ME OFF"};
-  // Woken, the meeting face says what a SIDE hold does there.
+  const std::string next = awake ? upper(fold(s.next)) : "";
+  // Woken, a card says what comes next tonight, where the relay said; and the meeting face what a SIDE hold does there.
+  if (lit(s) && s.kind != "meet" && !next.empty()) return {fold(s.big), next};
   if (lit(s))
     return {fold(s.big), s.kind == "meet" && awake && s.small == "MEET" ? "HOLD SIDE: FOUND" : upper(fold(s.small))};
   if (s.kind != "off" || !awake) return {};
@@ -924,9 +962,9 @@ inline Words wordsFor(const Face& f, bool awake, int battery, Signal signal) {
     if (signal == Signal::NO_WIFI) return {"NO WI-FI", "HOLD SIDE: SET UP"};
     return {"NO SIGNAL", pct.empty() ? "NO RELAY" : "NO RELAY - " + pct};
   }
-  if (s.quiet) return {"NOT NOW", pct};
+  if (s.quiet) return {"NOT NOW", next.empty() ? pct : next};
   if (s.away) return {"OPEN YOUR PHONE", "TO COME BACK"};
-  return {"READY", pct};
+  return {"READY", next.empty() ? pct : next};
 }
 
 /** How bright the backlight is: black is off, not a black picture lit from behind. */
@@ -1988,7 +2026,7 @@ class Wrist {
     }
     // Any KEY1 press-down freezes a choice at once: no commit can fire.
     if (k == 1 && (mode_ == LOOK || mode_ == CHOOSING)) frozen_ = true;
-    // FACE going down on UNPAIR? or FINISH? calls it off.
+    // FACE going down on UNPAIR?, COMING?, FINISH? or HELP? calls it off.
     if (k == 1 && mode_ == ASKING) rest();
     if (k == 1) awayKey_ = false;
     // During a wave's flashes a key only ticks: a meeting calling underneath is answered after them.
@@ -2041,8 +2079,11 @@ class Wrist {
         mode_ = WAVES;
         stepAt_ = now;
       } else {
+        // Pressed again while its words are up, FACE says the time; once more, and the words are back.
+        const bool again = mode_ == REST && !frozen_ && static_cast<int32_t>(wakeUntil_ - now) > 0;
         if (frozen_) rest();
         wake(now);
+        clockUp_ = again && !clockUp_ && clockFace(now);
       }
     }
     settle(now);
@@ -2081,7 +2122,7 @@ class Wrist {
 
   /** Whether to have the microphone open: a lit card could pulse, the switch is on, and it is not NOT NOW (beat §2). */
   bool listening(uint32_t now) const {
-    return beatOn_ && haveShow_ && lit(show_) && show_.kind != "meet" && !link_.stale(now) && current() != "notnow";
+    return beatOn_ && !calmOn_ && haveShow_ && lit(show_) && show_.kind != "meet" && !link_.stale(now) && current() != "notnow";
   }
 
   /** One block of the microphone's five levels, and the time it ends. Not listening, it is not heard (beat §2). */
@@ -2141,6 +2182,16 @@ class Wrist {
       if (mode_ == FINISHING) result(now, f.ok ? "ASKED" : "NOT SENT");
       return;
     }
+    // The relay's answer to HELP: the venue's team has it, or it does not.
+    if (f.t == "help" && f.hasOk) {
+      if (mode_ == HELPING) result(now, f.ok ? "ASKED" : "NOT SENT");
+      return;
+    }
+    // The relay's answer to COMING: the other person has been told, or not.
+    if (f.t == "way" && f.hasOk) {
+      if (mode_ == COMING) result(now, f.ok ? "TOLD" : "NOT SENT");
+      return;
+    }
     if (f.t != "show" || !f.hasShow) return;
     // Reactions come from changes; a show that differs only in its sound switch is no change.
     const bool same = haveShow_ && show_ == f.show;
@@ -2160,6 +2211,13 @@ class Wrist {
     // A show's own switch counts for what it causes.
     if (f.sound >= 0) soundOn_ = f.sound == 1;
     if (f.beat >= 0) beatOn_ = f.beat == 1;
+    if (f.calm >= 0) calmOn_ = f.calm == 1;
+    if (f.slow >= 0) slowOn_ = f.slow == 1;
+    // The venue's time, in minutes past midnight: the band counts on from it.
+    if (f.clock >= 0) {
+      clockMin_ = f.clock;
+      clockAt_ = now;
+    }
     if (show_.kind == "pairing") {
       // Unpaired, or nobody came for it: the band is nobody's, so NOT NOW is over and no meeting is anyone's.
       const bool wasPaired = !secret_.empty();
@@ -2173,6 +2231,8 @@ class Wrist {
       if (wasPaired) playWarn();                  // unpaired; the letters end any choice, so at once
       soundOn_ = true;                            // after the letters' own reactions
       beatOn_ = true;
+      calmOn_ = false;
+      slowOn_ = false;
       // New letters light for PAIR_AWAKE_MS; the same letters again (a reconnect) do not.
       if (show_.code != pairCode_) {
         pairCode_ = show_.code;
@@ -2275,6 +2335,14 @@ class Wrist {
     } else if (!f.notYet && personal()) {
       notYetPlayed_ = 0;
     }
+    // The venue said something (a notice, or that help is on the way): once each, and the face wakes to say so.
+    if (f.news && f.news != newsPlayed_) {
+      newsPlayed_ = f.news;
+      react("news", "news", 1);
+      wake(now);
+    } else if (!f.news && personal()) {
+      newsPlayed_ = 0;
+    }
     // After a meeting's jingle. A wave call already under way takes the new wave in; the open wave face counts it.
     if (newer && !waveCalling() && mode_ != WAVES) callWave();
   }
@@ -2316,13 +2384,13 @@ class Wrist {
       quiet_.sent(now);
     }
     quiet_.tick(now);
-    if ((mode_ == LOOK || mode_ == WAVES || mode_ == ASKING) && now - stepAt_ >= CHOOSE_MS) {
+    if ((mode_ == LOOK || mode_ == WAVES || mode_ == ASKING) && now - stepAt_ >= paced(CHOOSE_MS)) {
       rest();
     } else if (mode_ == WAVING && now - stepAt_ >= motion::TAKE_BACK_MS) {
       waveBack(now);
     } else if (mode_ == CHOOSING && !frozen_) {
-      if (!fromQuiet_ && now - stepAt_ >= COMMIT_MS) commit(now);
-      else if (fromQuiet_ && now - stepAt_ >= CHOOSE_MS) rest();
+      if (!fromQuiet_ && now - stepAt_ >= paced(COMMIT_MS)) commit(now);
+      else if (fromQuiet_ && now - stepAt_ >= paced(CHOOSE_MS)) rest();
     } else if (mode_ == SENDING && now - sentAt_ >= CONFIRM_MS) {
       result(now, "NOT SENT");
       // Drop the socket: a set stuck in it can no longer land, and the next hello's show is the truth.
@@ -2332,7 +2400,8 @@ class Wrist {
       }
       // Hiding may arrive late; showing may not. Leaving NOT NOW failed, so hold it again.
       if (fromQuiet_) quiet_.held();
-    } else if ((mode_ == WAVEBACK || mode_ == FOUND || mode_ == UNPAIRING || mode_ == FINISHING) &&
+    } else if ((mode_ == WAVEBACK || mode_ == FOUND || mode_ == UNPAIRING || mode_ == FINISHING ||
+                mode_ == HELPING || mode_ == COMING) &&
                now - sentAt_ >= CONFIRM_MS) {
       // As for a choice: NOT SENT, and the socket dropped, so a wave, a found, an unpair or a finish stuck in it can no
       // longer land.
@@ -2360,13 +2429,19 @@ class Wrist {
       f = preview_ == "off"      ? words("OFF", small, "black", "text2", LIGHT_AWAKE)
           : preview_ == "unpair" ? words("UNPAIR", small, "black", "text2", LIGHT_AWAKE)
           : preview_ == "finish" ? words("FINISH", small, "black", "finish", LIGHT_AWAKE)
+          : preview_ == "way"    ? words(show_.here ? "HERE" : "COMING", small, "black", "text2", LIGHT_AWAKE)
+          : preview_ == "help"   ? words("GET HELP", small, "black", "text2", LIGHT_AWAKE)
                                  : words(cardWords(preview_), small, "black", preview_, LIGHT_AWAKE);
     } else if (mode_ == ASKING) {
-      f = words(asking_ == "finish" ? "FINISH?" : "UNPAIR?", "HOLD SIDE: YES", "black", "text2", LIGHT_AWAKE);
+      f = words(asking_ == "finish" ? "FINISH?" : asking_ == "help" ? "GET HELP?" : asking_ == "way" ? (askHere_ ? "HERE?" : "COMING?") : "UNPAIR?", "HOLD SIDE: YES", "black", "text2", LIGHT_AWAKE);
     } else if (mode_ == UNPAIRING) {
       f = words("UNPAIR", "SENDING", "black", "text2", LIGHT_AWAKE);
     } else if (mode_ == FINISHING) {
       f = words("FINISH", "SENDING", "black", "text2", LIGHT_AWAKE);
+    } else if (mode_ == HELPING) {
+      f = words("GET HELP", "SENDING", "black", "text2", LIGHT_AWAKE);
+    } else if (mode_ == COMING) {
+      f = words(askHere_ ? "HERE" : "COMING", "SENDING", "black", "text2", LIGHT_AWAKE);
     } else if (mode_ == WAVES) {
       // As the chooser shows HI, in its own words: that someone waved, and how many wait. Never who.
       const std::string count = waves_.n > 9 ? "9+" : std::to_string(waves_.n);
@@ -2390,7 +2465,7 @@ class Wrist {
       if (f.light < LIGHT_AWAKE) f.light = LIGHT_AWAKE;
     }
     // A call blinks: the meeting face as it is, then off. A flash, while it lasts, is drawn over it.
-    if (blinking(now) && (now - callAt_) % (2 * BLINK_MS) >= BLINK_MS) f.light = LIGHT_OFF;
+    if (!calmOn_ && blinking(now) && (now - callAt_) % (2 * BLINK_MS) >= BLINK_MS) f.light = LIGHT_OFF;
     return withCorner(flashOver(f, now), battery_);
   }
 
@@ -2427,7 +2502,8 @@ class Wrist {
     const Flash& fl = *playing_.flash;
     const uint32_t t = now - playing_.at;
     if (static_cast<int32_t>(t) < 0 || t >= flashMs(&fl)) return f;
-    if (t % (uint32_t(fl.on) + fl.off) < fl.on) {
+    // Calm: the same colour for the same time, without going dark in between.
+    if (calmOn_ || t % (uint32_t(fl.on) + fl.off) < fl.on) {
       Screen on;
       on.field = playing_.colour;
       on.ink = "ink";
@@ -2439,7 +2515,7 @@ class Wrist {
   }
 
  private:
-  enum Mode { REST, LOOK, CHOOSING, SENDING, RESULT, WAVES, WAVEBACK, FOUND, WAVING, ASKING, UNPAIRING, FINISHING };
+  enum Mode { REST, LOOK, CHOOSING, SENDING, RESULT, WAVES, WAVEBACK, FOUND, WAVING, ASKING, UNPAIRING, FINISHING, HELPING, COMING };
   struct Key {
     bool down = false;
     bool fired = false;
@@ -2589,9 +2665,12 @@ class Wrist {
     return haveShow_ && show_.kind == "finish" && !link_.stale(now) && !quiet_.dark();
   }
 
+  /** A time the wearer reads or decides in: twice as long for someone who asked for more of it. */
+  uint32_t paced(uint32_t ms) const { return slowOn_ ? ms * 2 : ms; }
+
   /** A press shows the face for WAKE_MS; the waiting face, which sleeps, stays lit PAIR_AWAKE_MS from it. */
   void wake(uint32_t now) {
-    wakeUntil_ = now + WAKE_MS;
+    wakeUntil_ = now + paced(WAKE_MS);
     if (haveShow_ && show_.kind == "waiting") litUntil_ = now + PAIR_AWAKE_MS;
   }
 
@@ -2599,6 +2678,18 @@ class Wrist {
   std::string current() const {
     if (quiet_.dark() || (haveShow_ && show_.quiet)) return "notnow";
     return haveShow_ && !show_.armed.empty() ? show_.armed : "off";
+  }
+
+  /** Where a second press may say the time: on a card or READY and NOT NOW, never over a number or a question. */
+  bool clockFace(uint32_t now) const {
+    if (clockMin_ < 0 || !haveShow_ || link_.stale(now)) return false;
+    if (show_.kind == "off") return !show_.away;
+    return lit(show_) && show_.kind != "meet" && show_.kind != "finish" && show_.kind != "test";
+  }
+  std::string clockWords(uint32_t now) const {
+    const uint32_t at = (static_cast<uint32_t>(clockMin_) + (now - clockAt_) / 60000u) % 1440u;
+    const auto two = [](uint32_t n) { return std::string(n < 10 ? "0" : "") + std::to_string(n); };
+    return two(at / 60) + ":" + two(at % 60);
   }
 
   std::string pct() const { return battery_ >= 0 ? std::to_string(battery_) + "%" : ""; }
@@ -2617,6 +2708,10 @@ class Wrist {
     Screen out;
     out.big = w.big;
     out.small = w.small;
+    if (clockUp_ && awake && clockFace(now)) {
+      out.big = clockWords(now);
+      out.small = pct();
+    }
     out.light = lightFor(f, awake);
     out.field = s.kind == "test" ? "white" : s.kind == "finish" ? "finish" : lit(s) ? s.intent : "black";
     out.ink = s.kind == "test" || s.kind == "finish" || lit(s)   ? "ink"
@@ -2678,14 +2773,14 @@ class Wrist {
   void result(uint32_t now, const char* w) {
     mode_ = RESULT;
     word_ = w;
-    resultUntil_ = now + RESULT_MS;
+    resultUntil_ = now + paced(RESULT_MS);
     preview_.clear();
     frozen_ = false;
     if (silent_) return;
     const std::string word = w;
     if (word == "SET") react("up", "set", 0, choice_);
     else if (word == "CHANGED") react("fall", "changed");
-    else if (word == "ASKED") react("up");  // LET'S FINISH reached the other person: their answer comes as a show
+    else if (word == "ASKED" || word == "TOLD") react("up");  // LET'S FINISH reached the other person: their answer comes as a show
     else react("low", "notsent");
   }
 
@@ -2697,9 +2792,11 @@ class Wrist {
       rest();
       return;
     }
-    // UNPAIR and FINISH are not sent on their own: they ask first, and only a SIDE hold there says yes.
-    if (preview_ == "unpair" || preview_ == "finish") {
+    // UNPAIR, COMING, FINISH and HELP are not sent on their own: they ask first, and only a SIDE hold there says yes.
+    if (preview_ == "unpair" || preview_ == "way" || preview_ == "finish" || preview_ == "help") {
       asking_ = preview_;
+      askHere_ = show_.here;
+      askAbout_ = preview_ == "way" ? show_.way : show_.finish;
       mode_ = ASKING;
       stepAt_ = now;
       return;
@@ -2763,12 +2860,44 @@ class Wrist {
       result(now, "NOT SENT");
       return;
     }
-    if (show_.finish.empty()) {  // no longer offered: nothing to ask about
+    if (show_.finish.empty() || show_.finish != askAbout_) {  // no longer offered, or another meeting's by now
       rest();
       return;
     }
     out_.push_back(finishFrame(show_.finish, "ask"));
     mode_ = FINISHING;
+    sentAt_ = now;
+    react("double");
+  }
+
+  /** A SIDE hold on HELP?: the venue's team is asked to come to this person. Out of reach, NOT SENT at once. */
+  void helpNow(uint32_t now) {
+    if (!link_.up()) {
+      result(now, "NOT SENT");
+      return;
+    }
+    if (!show_.help) {  // no team here to ask
+      rest();
+      return;
+    }
+    out_.push_back("{\"t\":\"help\"}");
+    mode_ = HELPING;
+    sentAt_ = now;
+    react("double");
+  }
+
+  /** A SIDE hold on COMING?, or on HERE? once that was said: whoever this person is meeting is told. Out of reach, NOT SENT at once. */
+  void comingNow(uint32_t now) {
+    if (!link_.up()) {
+      result(now, "NOT SENT");
+      return;
+    }
+    if (show_.way.empty() || show_.way != askAbout_ || show_.here != askHere_) {  // no longer what was asked: found, over, moved, or said already
+      rest();
+      return;
+    }
+    out_.push_back("{\"t\":\"way\",\"number\":\"" + show_.way + "\"" + (askHere_ ? ",\"here\":true" : "") + "}");
+    mode_ = COMING;
     sentAt_ = now;
     react("double");
   }
@@ -2783,17 +2912,22 @@ class Wrist {
     react("double");
   }
 
-  /** Where SIDE steps in the chooser: cardAfter(), with FINISH between OFF and UNPAIR while the show offers a meeting. */
+  /**
+   * Where SIDE steps in the chooser: cardAfter(), with three between OFF and UNPAIR: COMING while someone is still
+   * to be met, FINISH while the show offers a meeting, and HELP where the venue has a team.
+   */
   std::string stepAfter(const std::string& from) const {
-    if (from == "off" && !show_.finish.empty()) return "finish";
-    if (from == "finish") return "unpair";
+    if (from == "off" && !show_.way.empty()) return "way";
+    if ((from == "off" || from == "way") && !show_.finish.empty()) return "finish";
+    if ((from == "off" || from == "way" || from == "finish") && show_.help) return "help";
+    if (from == "way" || from == "finish" || from == "help") return "unpair";
     return cardAfter(from, show_.closed);
   }
 
   /** A KEY2 press let go before HOLD_MS. */
   void step(uint32_t now) {
-    if (k1_.down || frozen_ || mode_ == SENDING || mode_ == WAVEBACK || mode_ == UNPAIRING || mode_ == FINISHING) return;
-    // A SIDE press on UNPAIR? or FINISH? calls it off.
+    if (k1_.down || frozen_ || mode_ == SENDING || mode_ == WAVEBACK || mode_ == UNPAIRING || mode_ == FINISHING || mode_ == HELPING || mode_ == COMING) return;
+    // A SIDE press on UNPAIR?, COMING?, FINISH? or HELP? calls it off.
     if (mode_ == ASKING) {
       rest();
       wake(now);
@@ -2813,8 +2947,8 @@ class Wrist {
       const std::string cur = current();
       fromQuiet_ = cur == "notnow";
       preview_ = fromQuiet_ ? backTo(show_.was, show_.closed) : stepAfter(cur);   // out of NOT NOW: the card they had
-      // From READY, the first card, not FINISH or UNPAIR.
-      if (preview_ == "unpair" || preview_ == "finish") preview_ = cardAfter("unpair", show_.closed);
+      // From READY, the first card, not COMING, FINISH, HELP or UNPAIR.
+      if (preview_ == "unpair" || preview_ == "way" || preview_ == "finish" || preview_ == "help") preview_ = cardAfter("unpair", show_.closed);
       mode_ = CHOOSING;
       stepAt_ = now;
       return;
@@ -2833,7 +2967,7 @@ class Wrist {
       out_.push_back("SETUP");
       return;
     }
-    if (mode_ == ASKING) { if (asking_ == "finish") finishNow(now); else unpairNow(now); }
+    if (mode_ == ASKING) { if (asking_ == "finish") finishNow(now); else if (asking_ == "help") helpNow(now); else if (asking_ == "way") comingNow(now); else unpairNow(now); }
     else if (mode_ == CHOOSING) commit(now, true);
     else if (mode_ == WAVES) waveBack(now);
     else if (mode_ == LOOK) { if (!comeBack(now)) stepAt_ = now; }
@@ -2865,6 +2999,8 @@ class Wrist {
   Mode mode_ = REST;
   std::string preview_, choice_, word_;
   std::string asking_;  // what ASKING asks about: "unpair" or "finish"
+  std::string askAbout_;  // the number of the meeting COMING? or FINISH? is about, as it was when the question came up
+  bool askHere_ = false;  // whether what is asked is HERE?, not COMING?: as it was when the question came up
   bool fromQuiet_ = false, frozen_ = false;
   uint32_t wakeUntil_ = 0, stepAt_ = 0, sentAt_ = 0, resultUntil_ = 0;
   int64_t basis_ = 0;
@@ -2876,6 +3012,8 @@ class Wrist {
   std::vector<std::string> due_;
   bool soundOn_ = true;  // the person's switch, as the last show that said it had it (rule 3)
   bool silent_ = false;  // NOT NOW, for the sake of silence (rule 1)
+  bool calmOn_ = false;  // the person's calm switch, the same way: a call is one steady colour, and nothing blinks
+  bool slowOn_ = false;  // the person's more-time switch, the same way: paced()
   bool beatOn_ = true;   // the person's beat switch, as the last show that said it had it (beat §1)
   // The beat (beat §2): the tracker while it listens, the microphone's delay, and its last two pulses, the newer
   // perhaps due.
@@ -2899,11 +3037,15 @@ class Wrist {
   int64_t foundPlayed_ = 0;
   // The opener its person called (FIRST SONG?): when the naming last played for was, until a show about them names none.
   int64_t calledItPlayed_ = 0;
+  int64_t newsPlayed_ = 0;
   int64_t guessedPlayed_ = 0;  // LET'S GUESS: how many answers had played, until a show about the person names none
   // LET'S FINISH: when the finish and the not yet last played for were, until a show about the person names none.
   int64_t finishedPlayed_ = 0, notYetPlayed_ = 0;
   // Rule 5: the letters and the waiting face sleep. Until when they are lit, which letters lit them, when
   // waiting began, and until when a press says where to go.
+  int clockMin_ = -1;       // the venue's time as last said, in minutes past midnight; -1 while it has not been
+  uint32_t clockAt_ = 0;    // when that was
+  bool clockUp_ = false;    // FACE pressed again: the time is on the face
   uint32_t litUntil_ = 0;
   std::string pairCode_;
   bool waiting_ = false;
@@ -3170,6 +3312,8 @@ inline std::string heardLine(const Frame& f, std::string& shown) {
   if (s.kind == "meet" && s.small == "FOUND: WAITING") what += " (found: waiting)";
   if (f.found.n > 0) what += " (found " + std::to_string(f.found.n) + ")";
   if (f.calledIt > 0) what += " (called the opener)";
+  if (f.news > 0) what += " (news from the venue)";
+  if (!s.next.empty()) what += " (next: " + s.next + ")";
   if (f.waves.n > 0) what += " (" + std::to_string(f.waves.n) + " waiting)";
   if (what == shown) return "";
   shown = what;

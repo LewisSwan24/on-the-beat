@@ -315,7 +315,7 @@ void socketTask(void*) {
           socket_.begin(mine.host.c_str(), mine.port, WS_PATH);
         }
         socket_.onEvent(onSocket);
-        socket_.setReconnectInterval(RETRY_MS);
+        socket_.setReconnectInterval(RETRY_MS + esp_random() % RETRY_MS);  // each band at its own pace after a relay restart
       }
     }
     if (mine.ok && WiFi.status() == WL_CONNECTED && !socketDone) socket_.loop();

@@ -2011,6 +2011,59 @@
         { "at": "1000", "show": "PAIRING", "listening": false },
         { "at": "2000", "show": "HI", "rev": 1, "listening": true }
       ]
+    },
+    {
+      "name": "COMING: it asks COMING?, and a SIDE hold tells whoever this person is meeting",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "way": "27" } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "COMING" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "COMING?", "small": "HOLD SIDE: YES" } },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "sent": [{ "t": "way", "number": "27" }], "sounds": ["double"], "face": { "big": "COMING", "small": "SENDING" } },
+        { "at": "11600", "key2": "up" }
+      ]
+    },
+    {
+      "name": "COMING? is about the meeting it was asked for: another in its place meanwhile, and a hold tells nobody",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "way": "27" } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "COMING" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "COMING?", "small": "HOLD SIDE: YES" } },
+        { "at": "9500", "show": "HI", "rev": 3, "with": { "way": "31" } },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "face": { "big": "HI :)" } },
+        { "at": "11600", "key2": "up" }
+      ]
+    },
+    {
+      "name": "FINISH? is about the meeting it was asked for: another in its place meanwhile, and a hold asks nobody",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "finish": "27" } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "FINISH" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "FINISH?", "small": "HOLD SIDE: YES" } },
+        { "at": "9500", "show": "HI", "rev": 3, "with": { "finish": "31" } },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "face": { "big": "HI :)" } },
+        { "at": "11600", "key2": "up" }
+      ]
     }
   ]
 }

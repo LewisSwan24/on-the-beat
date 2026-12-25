@@ -121,8 +121,8 @@ test('ending the practice puts back what it opened on, in taps the relay takes, 
 
 test('the button table comes in short groups, by what is going on, and every screen is in one', () => {
   const ids = GUIDE.groups.map(([id]) => id);
-  assert.deepEqual(ids, ['card', 'meet', 'setup', 'other'], 'what is pressed most comes first');
-  assert.deepEqual(GUIDE.groups.map(([, , open]) => !!open), [true, true, false, false], 'the two used most are open; the rest fold');
+  assert.deepEqual(ids, ['card', 'meet', 'ask', 'line', 'setup', 'other'], 'what is pressed most comes first');
+  assert.deepEqual(GUIDE.groups.map(([, , open]) => !!open), [true, true, false, false, false, false], 'the two used most are open; the rest fold');
   for (const r of GUIDE.screens) assert.ok(ids.includes(r.group), r.face.join(' / ') + ' has no group');
   for (const id of ids) {
     const n = GUIDE.screens.filter((r) => r.group === id).length;

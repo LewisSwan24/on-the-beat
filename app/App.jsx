@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
+import { LOW_AT } from '../relay/band.js';
 import { friendQuiet } from '../relay/calls.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
 import { INFO_TOPICS, WAIT_LEVELS, WAIT_PLACES, waitsNow } from '../relay/venue-info.js';
@@ -63,6 +64,7 @@ import { Duo } from './screens/Duo.jsx';
 import { Seen } from './screens/Seen.jsx';
 import { BigWords } from './screens/Talk.jsx';
 import { About, HowMeet } from './screens/About.jsx';
+import { Settings } from './screens/Settings.jsx';
 import { Start } from './screens/Start.jsx';
 
 const SHOWS_AGAIN_MS = 5000;   // the venue list is asked for again this long after it failed
@@ -436,6 +438,8 @@ export default function App() {
     n.keep('quieter', { t: 'quieter', on: s.quieter });
     n.keep('stepFree', { t: 'stepFree', on: s.stepFree });
     n.keep('calm', { t: 'calm', on: s.bandCalm });
+    n.keep('slow', { t: 'slow', on: s.bandSlow });
+    n.keep('dimmer', { t: 'dimmer', on: s.bandDim });
     n.keep('profile', { t: 'profile', name: s.name, contact: s.contact });
     n.keep('invisible', { t: 'invisible', on: !!st.invisible, seq });
     n.keep('arm', { t: 'arm', intent: st.armed ?? null, seq });
@@ -1314,6 +1318,15 @@ export default function App() {
   const bandLost = !!bandShown?.offline && inRoom;
   useEffect(() => { if (bandLost) { note(BAND_OFF.lost); buzz('news'); } }, [bandLost]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Its battery is running down: said once for each wristband, while it can still be swapped.
+  const bandLow = view.me?.wristband?.live && (view.me.wristband.battery ?? 100) <= LOW_AT ? night?.state?.wristband || 'on' : '';
+  useEffect(() => {
+    if (!bandLow || night?.state?.bandLow === bandLow) return;
+    setNightState({ bandLow });
+    note(BAND_OFF.low(view.me.wristband.battery));
+    buzz('news');
+  }, [bandLow]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Everything gone from this phone: out of the room first, so nobody goes on seeing someone who has deleted themselves.
   const eraseAll = async () => {
     setSheet(null);
@@ -1328,6 +1341,8 @@ export default function App() {
     title: KEEPS.sure, sub: KEEPS.sureSub, close: 'Cancel',
     rows: [{ icon: 'close', label: KEEPS.yes, sub: KEEPS.allSub, fg: 'var(--stop)', onTap: eraseAll }],
   });
+
+  const dimBand = (on) => { update((prev) => ({ ...prev, bandDim: on })); net.current?.say('dimmer', { t: 'dimmer', on }); };
 
   // The wristband's sound: the person's own, kept across nights; the relay carries it to their band.
   const flipSound = () => {
@@ -1542,7 +1557,7 @@ export default function App() {
         title: 'Your wristband is at ' + level + '%.', sub: 'It will dim itself to make the rest last.', close: 'Keep going',
         rows: [
           { icon: 'brightness_low', label: 'DIM IT', sub: 'half brightness — still readable across a dark room.', fg: '#fff',
-            onTap: () => { setSheet(null); say('dimmed. still bright enough to read across the room.'); } },
+            onTap: () => { setSheet(null); dimBand(true); say('dimmed. still bright enough to read across the room.'); } },
           { icon: 'smartphone', label: 'USE MY PHONE INSTEAD', sub: 'the phone is the light for the rest of the night.', fg: '#fff', onTap: unpair },
         ],
       });
@@ -1692,6 +1707,14 @@ export default function App() {
       onSend={(m) => { setDuoFailed(0); if (!cannotShow()) net.current?.send({ t: 'duo', ...m }); }} />; break;
     case 'about': body = <About {...about} onBack={back} />; break;
     case 'howmeet': body = <HowMeet rows={meetRows} onBack={back} />; break;
+    case 'settings': body = <Settings looks={s.looks} onChange={setLooks} onBack={back} calm={s.bandCalm}
+      low={s.helpLow} onLow={(on) => { update((prev) => ({ ...prev, helpLow: on })); net.current?.say('helpLow', { t: 'helpLow', on }); }}
+      noArea={s.noArea} onNoArea={(on) => { update((prev) => ({ ...prev, noArea: on })); net.current?.say('noArea', { t: 'noArea', on }); }}
+      onCalm={(on) => { update((prev) => ({ ...prev, bandCalm: on })); net.current?.say('calm', { t: 'calm', on }); }} dim={s.bandDim} onDim={dimBand}
+      slow={s.bandSlow} onSlow={(on) => { update((prev) => ({ ...prev, bandSlow: on })); net.current?.say('slow', { t: 'slow', on }); }}
+      tell={inRoom ? tell : null} kept={s.kept} nights={store.keptHere(s).nights}
+      onRemove={(k) => { if (k.night === store.tonightKey()) net.current?.send({ t: 'keep', match: k.id, on: false }); update((prev) => store.dropKept(prev, k)); say(KEEPS.removed); }}
+      onDropNights={() => { update(store.dropNights); say(KEEPS.nightsGone); }} onErase={eraseSheet} />; break;
     case 'venue':
       body = <Venue shows={shows || []} loading={shows === null} chosen={night && !night.left && !nearbyAsked ? show : null} onChoose={chooseShow}
         onBack={night?.show && !night.left && s.name ? () => setScreen('home') : null}

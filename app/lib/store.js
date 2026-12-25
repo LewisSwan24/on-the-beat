@@ -72,6 +72,10 @@ export function erase() {
   }
 }
 
+// What a night's page holds for that night only: how to spot you, what helps you, whom you would rather not see, whether you
+// asked for help, when you meant to leave, and what was already said to you. Gone from it once the night is over.
+const TONIGHT_ONLY = ['look', 'ways', 'passed', 'helpAsk', 'goBy', 'watch', 'checked', 'dueSaid', 'wavesLooked', 'wipedSeen', 'lapsedSaid', 'loudSeen', 'backSeen', 'nudged', 'quietly', 'hereOk', 'batteryAsked', 'bandLow', 'noticeHidden', 'goodnight', 'tell'];
+
 export function save(s) {
   if (erased) return;
   const dates = Object.keys(s.nights).sort().slice(-NIGHTS_KEPT);

@@ -566,6 +566,8 @@ export const STARTERS = {
 /** Turning the band off and on, said where the band is talked about: the sheet, and How this works. */
 export const BAND_OFF = {
   line: 'turned off. its power button turns it on.',
+  lost: 'your wristband has gone quiet. is it still on your wrist?',
+  low: (n) => 'your wristband is down to ' + n + '%. it may not last the night: ask for another where you got it, or keep your phone close.',
   how: 'Hold both buttons on your wristband for 3 seconds to turn it off, so it does not drain in a bag. Its power button turns it on.',
 };
 
@@ -917,7 +919,7 @@ export const GUIDE = {
     // A line is the buttons, the screen it is on when that matters, and what happens.
     groups: [
       { title: 'Your card', rows: [
-        { keys: ['SIDE'], on: ['READY', 'SIDE TO CHANGE'], says: 'shows your card. each press after steps HI, SONG, DANCE, GUESS, OFF, FINISH, UNPAIR.' },
+        { keys: ['SIDE'], on: ['READY', 'SIDE TO CHANGE'], says: 'shows your card. each press after steps HI, SONG, DANCE, GUESS, OFF, COMING, FINISH, GET HELP, UNPAIR.' },
         { keys: ['SIDE held'], on: ['your card', 'SIDE: NEXT'], says: 'sends the one shown. or stop pressing: it sends after three seconds.' },
         { keys: [], on: ['your card', 'SENDING'], says: 'then the whole screen lights in its colour, and your phone follows.' },
       ] },
@@ -932,7 +934,7 @@ export const GUIDE = {
         { keys: ['SIDE held'], on: ['SOMEONE WAVED'], says: 'waves back. so does raising your wrist and waving.' },
       ] },
       { title: 'Any time', rows: [
-        { keys: ['FACE'], says: 'wakes the screen for six seconds.' },
+        { keys: ['FACE'], says: 'wakes the screen for six seconds, and says what comes next tonight. press again for the time.' },
         { keys: ['FACE', 'SIDE'], says: 'held together for three seconds: off. POWER turns it on.' },
       ] },
     ],
@@ -970,7 +972,7 @@ export const GUIDE = {
   ],
   columns: ['FACE', 'FACE held', 'SIDE', 'SIDE held'],
   // The button table, cut by what is going on, so no group is long and none needs scrolling sideways.
-  groups: [['card', 'Your card', true], ['meet', 'Meeting someone', true], ['setup', 'Setting up and pairing'], ['other', 'Off, and when something is wrong']],
+  groups: [['card', 'Your card', true], ['meet', 'Meeting someone', true], ['ask', 'Asking, and being asked'], ['line', 'A line under your card'], ['setup', 'Setting up and pairing'], ['other', 'Off, and when something is wrong']],
   noKeys: 'nothing to press: do what it says',
   onlyUsual: 'nothing else here',
   usual: 'Almost everywhere: FACE wakes it, and FACE held is NOT NOW. Below is only what else the buttons do.',
@@ -983,10 +985,10 @@ export const GUIDE = {
     { group: 'setup', face: ['a number', 'ON YOUR PHONE?'], facePress: 'says PAIR ON YOUR PHONE', faceHold: 'turns the check away', sidePress: 'says PAIR ON YOUR PHONE', sideHold: '' },
     { group: 'setup', face: ['UNPAIR', 'SIDE: NEXT'], facePress: 'wakes it', faceHold: 'NOT NOW', sidePress: 'the first card again', sideHold: 'asks UNPAIR?' },
     { group: 'setup', face: ['UNPAIR?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'calls it off', sideHold: 'unpairs: new letters on the band, and your phone is told' },
-    { group: 'card', face: ['READY', 'SIDE TO CHANGE'], facePress: 'wakes it for six seconds', faceHold: 'NOT NOW: dark at once', sidePress: 'shows your card; each press after steps HI, SONG, DANCE, GUESS, OFF, FINISH, UNPAIR (FINISH only while a meeting is yours to finish); three seconds after the last it sends', sideHold: 'as a press' },
+    { group: 'card', face: ['READY', 'SIDE TO CHANGE'], facePress: 'wakes it for six seconds', faceHold: 'NOT NOW: dark at once', sidePress: 'shows your card; each press after steps HI, SONG, DANCE, GUESS, OFF, COMING, FINISH, GET HELP, UNPAIR (COMING only while you have someone to find, FINISH only while a meeting is yours to finish, GET HELP only where the venue has a team); three seconds after the last it sends', sideHold: 'as a press' },
     { group: 'card', face: ['your card', 'SIDE: NEXT'], facePress: 'wakes it', faceHold: 'NOT NOW', sidePress: 'the next card', sideHold: 'sends this one now' },
     { group: 'card', face: ['your card', 'SENDING'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
-    { group: 'card', face: ['SET', 'CHANGED', 'NOT SENT', 'ASKED'], facePress: 'wakes it', faceHold: 'NOT NOW', sidePress: 'starts a new choice', sideHold: '' },
+    { group: 'card', face: ['SET', 'CHANGED', 'NOT SENT', 'ASKED', 'TOLD'], facePress: 'wakes it', faceHold: 'NOT NOW', sidePress: 'starts a new choice', sideHold: '' },
     { group: 'card', face: ['NOT NOW', 'SIDE TO CHANGE'], facePress: 'shows NOT NOW and its battery', faceHold: '', sidePress: 'shows the card it comes back on, then steps', sideHold: 'comes back, on the card you had' },
     { group: 'card', face: ['your score', 'RIGHT'], facePress: 'wakes it', faceHold: 'NOT NOW', sidePress: 'as on READY: shows your card, then steps', sideHold: '' },
     { group: 'card', face: ['your card', 'HOLD SIDE TO SHOW'], facePress: '', faceHold: '', sidePress: 'the next card', sideHold: 'comes back on this card' },
@@ -996,8 +998,18 @@ export const GUIDE = {
     { group: 'meet', face: ['a number', 'FOUND: WAITING'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
     { group: 'meet', face: ['SOMEONE WAVED', 'HOLD SIDE: WAVE BACK', 'WAITING - HOLD SIDE'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: 'waves back to the newest; so does raising your wrist and waving' },
     { group: 'meet', face: ['WAVE BACK', 'SENDING'], facePress: '', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
-    { group: 'meet', face: ['FINISH', 'FINISH?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'FINISH: UNPAIR next. FINISH?: calls it off', sideHold: 'FINISH: asks FINISH? at once. FINISH?: asks your match to finish the meeting: SENDING, then ASKED' },
-    { group: 'meet', face: ['FINISH?', 'SIDE: YES FACE: NO'], facePress: 'wakes it', faceHold: 'not yet: your match is told, and it does not go NOT NOW', sidePress: 'only wakes it', sideHold: 'yes: the meeting is finished for you both' },
+    { group: 'ask', face: ['COMING', 'COMING?', 'HERE', 'HERE?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'COMING, HERE: FINISH next. COMING?, HERE?: calls it off', sideHold: 'COMING: asks COMING? at once. COMING?: tells whoever you are meeting that you are on your way: SENDING, then TOLD. after that it is HERE, for when you are at the spot' },
+    { group: 'ask', face: ['FINISH', 'FINISH?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'FINISH: GET HELP or UNPAIR next. FINISH?: calls it off', sideHold: 'FINISH: asks FINISH? at once. FINISH?: asks your match to finish the meeting: SENDING, then ASKED' },
+    { group: 'ask', face: ['GET HELP', 'GET HELP?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'GET HELP: UNPAIR next. GET HELP?: calls it off', sideHold: 'GET HELP: asks GET HELP? at once. GET HELP?: asks the venue team to come to you: SENDING, then ASKED' },
+    { group: 'ask', face: ['FINISH?', 'SIDE: YES FACE: NO'], facePress: 'wakes it', faceHold: 'not yet: your match is told, and it does not go NOT NOW', sidePress: 'only wakes it', sideHold: 'yes: the meeting is finished for you both' },
+    { group: 'line', face: ['TEAM TOLD', 'HELP IS COMING', 'TEAM: SEE PHONE'], facePress: 'wakes it. you asked for help: the team knows, is on the way, or wrote to you', faceHold: 'NOT NOW. they still come', sidePress: '', sideHold: '' },
+    { group: 'ask', face: ['YOU OK?', 'SIDE: YES FACE: NO'], facePress: 'wakes it. the friend you came with is asking', faceHold: 'no: they are told to come and find you, and which area you are in', sidePress: 'only wakes it', sideHold: 'yes: they are told all is good' },
+    { group: 'line', face: ['FRIEND: YOU OK?', 'FRIEND: COME', 'FRIEND: WAIT', 'FRIEND: LEAVING', 'FRIEND: ALL GOOD', 'FRIEND: NO ANSWER'], facePress: 'wakes it. the friend you came with is asking, has answered, or has not answered you for five minutes: it is on your phone', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
+    { group: 'line', face: ['LOW BATTERY'], facePress: 'wakes it. it may not last the night: ask for another where you got it', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
+    { group: 'line', face: ['NOTICE: SEE PHONE', 'VENUE: SEE PHONE', 'HAND ME BACK', 'PAUSED', 'TIME TO GO'], facePress: 'wakes it. the venue told everyone something, wants its wristband back or paused the app, or it is the time you set to leave', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
+    { group: 'line', face: ['MOVED: SEE PHONE', 'NEW PLAN? PHONE', 'JOIN? SEE PHONE'], facePress: 'wakes it. where or when you meet has changed, somebody asks to change it, or somebody asks to join: it is on your phone', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
+    { group: 'line', face: ['THEY WROTE'], facePress: 'wakes it. they wrote where they are: read it on your phone', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
+    { group: 'line', face: ["THEY CAN'T COME"], facePress: 'wakes it. they called the meeting off: nobody is waiting for you', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
     { group: 'other', face: ['NO SIGNAL', 'NO RELAY'], facePress: 'wakes it', faceHold: '', sidePress: '', sideHold: 'nothing: it is not the Wi-Fi. wait.' },
     { group: 'other', face: ['OPEN YOUR PHONE', 'OR SWITCH ME OFF'], facePress: '', faceHold: '', sidePress: '', sideHold: '' },
     { group: 'other', face: ['OPEN YOUR PHONE', 'TO COME BACK'], facePress: '', faceHold: '', sidePress: '', sideHold: '' },
@@ -1011,7 +1023,7 @@ export const GUIDE = {
     tick: 'any key going down',
     double: 'a hold that sends: coming back, waving back, found, a finish',
     down: 'NOT NOW',
-    up: 'SET, a YES, TEST THE LIGHT, ASKED, a meeting finished',
+    up: 'SET, a YES, TEST THE LIGHT, ASKED, TOLD, a meeting finished',
     fall: 'CHANGED, a check that ended without YES, or not yet to your FINISH',
     low: 'NOT SENT',
     ask: 'the pairing check: the number to look for; or your match asks to finish',
@@ -1024,6 +1036,7 @@ export const GUIDE = {
     clink: 'your two wristbands knocked together on the meeting number',
     right: "a LET'S GUESS answer you got right",
     wrong: "a LET'S GUESS answer you got wrong",
+    news: 'the venue said something: a notice, or help on the way to you',
   },
   lights: {
     cards: { hi: 'your colour while SAY HI is armed', song: 'your colour while FIRST SONG? is armed', dance: "your colour while LET'S DANCE! is armed", guess: "your colour while LET'S GUESS! is armed" },
@@ -1034,6 +1047,8 @@ export const GUIDE = {
       ['orange twice', 'NOT SENT: it could not reach ON THE BEAT'],
       ["LET'S GUESS's colour twice", "a LET'S GUESS answer you got right"],
       ['green twice', 'your match asks to finish, or a meeting finished'],
+      ['white three times', 'the venue, its team or your friend said something: look at your phone'],
+      ['dim and still', 'a quiet set: the venue asked, and your own settings come back after it'],
     ],
   },
   meeting: [
