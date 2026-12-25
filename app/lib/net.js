@@ -17,6 +17,10 @@
 // never did. Each carries a name of its own (`once`), so that one which had
 // arrived after all is not done twice.
 
+import { withPart } from '../../relay/parts.js';
+
+const FULL = ['room full', 'too many venues'];
+const FULL_AGAIN_MS = 15_000;
 const PING_EVERY = 2000;
 const DEAF_MS = 6000;
 const QUEUE_MAX = 40;
@@ -40,8 +44,13 @@ const FIRST_COUNTS = ['arm', 'invisible', 'pair', 'practice'];
  */
 export const SAID_ORDER = ['sound', 'beat', 'pair', 'practice', 'invisible', 'profile', 'pick', 'arm', 'leave'];
 
-/** A note says where somebody is as they write it. One still waiting for signal after this long is not sent: it would arrive as if just said. */
-const NOTE_OLD_MS = 3 * 60_000;
+/**
+ * How long before trying again. A relay that restarts drops every phone in the same instant, and one small machine cannot
+ * take them all back in the next: each comes at its own moment, half to one and a half times `backoff` away, and one in a
+ * pocket up to HIDDEN_LATER_MS after that. A phone that is picked up comes back at once.
+ */
+const HIDDEN_LATER_MS = 5000;
+export const waitFor = (backoff, { rand = Math.random, hidden = globalThis.document?.visibilityState === 'hidden' } = {}) => backoff * (0.5 + rand()) + (hidden ? rand() * HIDDEN_LATER_MS : 0);
 
 export function connect({ venue, me, onView, onStatus, onMessage }) {
   let ws = null;
@@ -106,16 +115,21 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
     pongs = 0;
     letIn = false;
     status('connecting');
-    sock.onopen = () => {
-      if (ws !== sock) return;
-      heard = Date.now();
-      backoff = 500;
+    // Who this phone is and all it stands for, said to the relay: on a new socket, and again after a full room.
+    hello = () => {
       // NOT NOW rides on the join: it counts only if the join makes the person anew.
       held = null;
       raw({ t: 'join', venue, me, parts: true, ...(needs ? { help: true } : {}), ...(said.invisible?.on ? { quiet: true } : {}) });
       const facts = SAID_ORDER.filter((k) => said[k]);
       for (const k of facts) raw({ ...said[k], again: true });
-      flush(BURST - facts.length);
+      flush(Math.max(1, BURST - facts.length));
+    };
+    sock.onopen = () => {
+      if (ws !== sock) return;
+      heard = Date.now();
+      backoff = 500;
+      full = false;
+      hello();
       status('live');
     };
     sock.onmessage = (e) => {
@@ -123,9 +137,27 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       heard = Date.now();
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.t === 'view') { letIn = true; onView?.(m.view); }
-      else if (m.t === 'pong') { pongs += 1; if (letIn) sent = sent.filter((x) => pongs <= x.after); }
-      else onMessage?.(m);
+      if (m.t === 'view') {
+        if (full) { full = false; status('live'); }
+        letIn = true;
+        held = m.view;
+        onView?.(held);
+      } else if (m.t === 'error' && FULL.includes(m.why)) {
+        // No space: nothing said counts until there is. Asked again by itself, each phone at its own moment.
+        full = true;
+        letIn = false;
+        unsure();
+        status('full');
+        clearTimeout(retry);
+        retry = setTimeout(() => { if (ws === sock && isOpen()) hello(); }, FULL_AGAIN_MS + Math.random() * FULL_AGAIN_MS);
+      } else if (m.t === 'part') {
+        held = withPart(held, m);
+        // A part of something else than what is held: a new socket starts from a whole view.
+        if (held) onView?.(held); else again();
+      } else if (m.t === 'pong') {
+        pongs += 1;
+        if (letIn) sent = sent.filter((x) => pongs <= x.after);
+      } else onMessage?.(m);
     };
     sock.onclose = () => { if (ws === sock) again(); };
     sock.onerror = () => {};
@@ -141,7 +173,7 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       try { old.close(); } catch { /* already gone */ }
     }
     status('offline');
-    retry = setTimeout(open, backoff);
+    retry = setTimeout(open, waitFor(backoff));
     backoff = Math.min(backoff * 2, 5000);
   }
 
@@ -154,12 +186,15 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
 
   const onOnline = () => { if (!isOpen()) { clearTimeout(retry); backoff = 500; open(); } };
   window.addEventListener('online', onOnline);
+  // Looked at again while it waits to try: now.
+  const onSeen = () => { if (document.visibilityState === 'visible' && !ws && !closed) onOnline(); };
+  globalThis.document?.addEventListener?.('visibilitychange', onSeen);
 
   open();
 
   return {
     /** Is there a live socket right now? Showing changes are only sent on one. */
-    live: () => !!isOpen(),
+    live: () => !!isOpen() && !full,
     /** An action. Sent now, or kept and sent when the signal comes back. */
     send(m) {
       const x = { m: { ...m, once: page + (count += 1).toString(36) }, at: Date.now() };
@@ -191,7 +226,7 @@ export function connect({ venue, me, onView, onStatus, onMessage }) {
       clearInterval(beat);
       clearTimeout(retry);
       clearTimeout(drip);
-      window.removeEventListener('online', onOnline);
+      window.removeEventListener('online', onOnline); globalThis.document?.removeEventListener?.('visibilitychange', onSeen);
       const old = ws;
       ws = null;
       if (old) { old.onclose = null; try { old.close(); } catch { /* gone */ } }

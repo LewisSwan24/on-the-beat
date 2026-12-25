@@ -8,6 +8,8 @@ export const PHASES = ['DOORS', 'SUPPORT', 'BREAK', 'HEADLINE', 'AFTER'];
 
 /** A venue nobody listed gets an ordinary evening. */
 export const DEFAULT_TIMES = { doors: '19:00', support: '20:00', break: '20:45', headline: '21:30', end: '23:00' };
+/** What each is called, in their order. */
+export const TIME_NAMES = { doors: 'Doors', support: 'Support', break: 'Break', headline: 'Headline', end: 'End' };
 
 const clockMins = (hhmm) => {
   const [h, m] = String(hhmm).split(':').map(Number);

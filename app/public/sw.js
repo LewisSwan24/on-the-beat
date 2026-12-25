@@ -7,8 +7,29 @@
 // v3: the fonts are files of the page's own now (under /assets/, kept below), and v2's shell still asked Google for them.
 const SHELL = 'otb-shell-v3';
 
+// A page that has not come in this long, in a room full of phones, is not coming soon: the kept one opens instead.
+const SLOW_MS = 4000;
+
+/** The files a page names, and the fonts its styles name, kept beside it: the page alone would open to nothing. */
+async function keepWith(c, html) {
+  const named = [...new Set(html.match(/\/assets\/[\w.-]+/g) ?? [])];
+  await Promise.all(named.map(async (path) => {
+    let res = await c.match(path);
+    if (!res) {
+      res = await fetch(path);
+      if (!res.ok) return;
+      await c.put(path, res.clone());
+    }
+    if (path.endsWith('.css')) await keepWith(c, await res.text());
+  }));
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(async (c) => {
+    await c.addAll(['/', '/manifest.webmanifest', '/icon-192.png']);
+    // The first visit's own files came before this worker did. What cannot be had now is kept when it is next asked for.
+    await keepWith(c, await (await c.match('/')).text()).catch(() => {});
+  }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -40,14 +61,27 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Everything else: the network first, the shell when it is not there.
-  e.respondWith(fetch(e.request).then((res) => {
-    if (res.ok && (e.request.mode === 'navigate' || url.pathname.endsWith('.png') || url.pathname.endsWith('.webmanifest'))) {
-      const copy = res.clone();
-      caches.open(SHELL).then((c) => c.put(e.request.mode === 'navigate' ? '/' : e.request, copy));
-    }
-    return res;
-  }).catch(async () => (await caches.match(e.request.mode === 'navigate' ? '/' : e.request)) || Response.error()));
+  // Everything else: the network first, the shell when it is not there, or is too slow to wait for.
+  const page = e.request.mode === 'navigate';
+  const live = fetch(e.request);
+  // Kept as it comes in, even after a kept page has opened in its place: a slow network still brings the new one for next time.
+  e.waitUntil?.(live.then(async (res) => {
+    if (!res.ok || !(page || url.pathname.endsWith('.png') || url.pathname.endsWith('.webmanifest'))) return;
+    const copy = res.clone();
+    const c = await caches.open(SHELL);
+    if (!page) { await c.put(e.request, copy); return; }
+    // The page is kept once all it needs is, so that a new one never replaces an old one that still opens.
+    await keepWith(c, await copy.clone().text());
+    await c.put('/', copy);
+  }).catch(() => {}));
+  const kept = async () => caches.match(page ? '/' : e.request);
+  e.respondWith((async () => {
+    const old = page ? await kept().catch(() => null) : null;
+    if (!old) return live.catch(async () => (await kept().catch(() => null)) || Response.error());
+    return Promise.race([live.catch(() => old), new Promise((ok) => { setTimeout(() => ok(old), SLOW_MS); })]);
+  })());
+});
+
 const CALLS = {
   en: {
     loud: 'IMPORTANT from the venue. Open it now.', coming: 'Someone from the venue is on the way to you.', friend: 'The friend you came with is asking for you.', reply: 'The venue team wrote to you.', match: 'You both said yes. Open it to see where to meet.', go: 'It is the time you set to leave.', due: 'It is time to meet.', cant: 'They can’t make it after all.',

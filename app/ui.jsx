@@ -1,6 +1,6 @@
 import { isReadyReply } from '../relay/report-kinds.js';
 import { useEffect, useRef, useState } from 'react';
-import { HELP, LOW, NARROW, hueVars } from './copy.js';
+import { HELP, LOW, NARROW, OTHERS, hueVars } from './copy.js';
 
 export const Icon = ({ name, size = 20, color, style }) => (
   <span aria-hidden="true" className="ms" style={{ fontSize: size, color, ...style }}>{name}</span>
@@ -28,6 +28,17 @@ export const Cta = ({ hue, plain, children, className = '', style, ...rest }) =>
 export const Ghost = ({ children, ...rest }) => (
   <button type="button" className="ghost" {...rest}>{children}</button>
 );
+
+/** Under a list longer than a phone is sent: how many of it are shown, and the next ones. Nothing under a whole one. */
+export function Others({ shown, of, onOthers }) {
+  if (of <= shown) return null;
+  return (
+    <div className="others">
+      <span className="small tnum">{OTHERS.line(shown, of)}</span>
+      <button type="button" className="btn-s" onClick={onOthers}>{OTHERS.next}</button>
+    </div>
+  );
+}
 
 /**
  * A long list, narrowed by one tap: an area of the room, or one of `more` ({ id, label, is(row) }). The chips are there from

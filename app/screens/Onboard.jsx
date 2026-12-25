@@ -57,7 +57,7 @@ export function Promises({ name, onIn, onHow }) {
 }
 
 /** S2 — where are you tonight? Tonight's rooms, nearest first when the phone knows, or one made here. */
-export function Venue({ shows, loading, chosen, onChoose, onNotAtShow, onBack, here, finding, onFind, onMake }) {
+export function Venue({ shows, lost = false, loading, chosen, invited = null, onChoose, onNotAtShow, onBack, here, finding, onFind, onMake }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(chosen || null);
   // NOT HERE? ADD IT: the form for a venue nobody listed, or null while the list is up.
@@ -69,7 +69,8 @@ export function Venue({ shows, loading, chosen, onChoose, onNotAtShow, onBack, h
   const qq = q.trim().toLowerCase();
   const found = all.filter((s) => !qq || ((s.act || '') + ' ' + s.venue).toLowerCase().includes(qq));
   const picked = sel ? all.find((s) => s.room === sel.room) || sel : null;
-  const missing = !picked && qq.length > 0 && found.length === 0 && !loading;
+  const missing = !picked && qq.length > 0 && found.length === 0 && !loading && !lost;
+
 
   // The nearest is chosen already, so one tap on THAT'S THE ONE joins it (spec §2).
   const nearest = near[0]?.room;
@@ -140,6 +141,9 @@ export function Venue({ shows, loading, chosen, onChoose, onNotAtShow, onBack, h
       {!missing && !picked ? (
         <div className="scroll" style={{ marginTop: 20 }}>
           {loading ? <span className="small">finding tonight's shows…</span> : null}
+          <div role="status">
+            {lost ? <><p className="body" style={{ margin: 0 }}>{WHERE.lost}</p><p className="small" style={{ margin: '4px 0 12px' }}>{WHERE.lostSub}</p></> : null}
+          </div>
           {found.map((s) => (
             <button key={s.room} type="button" className="show" aria-pressed={sel?.room === s.room} onClick={() => setSel(s)}>
               <span className="sdot" />
@@ -150,7 +154,7 @@ export function Venue({ shows, loading, chosen, onChoose, onNotAtShow, onBack, h
               <span className="label tnum" style={{ flex: 'none' }}>{side(s)}</span>
             </button>
           ))}
-          {!loading ? <Ghost onClick={addIt}>{WHERE.notHere}</Ghost> : null}
+          {!loading && !lost ? <Ghost onClick={addIt}>{WHERE.notHere}</Ghost> : null}
         </div>
       ) : null}
 

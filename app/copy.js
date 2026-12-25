@@ -102,6 +102,10 @@ export const SEEN = {
   hide: 'HIDE ME NOW',
 };
 
+/** The menu (app/screens/Menu.jsx): everything that is not a card. */
+/** The app was updated while this page was open: said once, and never forced. */
+export const NEWER = { say: 'there is a newer version of the app. nothing you did tonight is lost.', load: 'LOAD IT' };
+
 /** "How this works", after the promises: the cards, and what makes a match. */
 export const HOW = {
   cards: 'Four cards. SAY HI waves at someone near. FIRST SONG? guesses the opener. LET’S DANCE! puts a clip or a pose on the floor. LET’S GUESS! is tonight’s quiz.',
@@ -154,6 +158,13 @@ export const CRASH = {
   unsent: 'it did not get through. ask at the bar, the door or anyone in a staff shirt.',
 };
 
+export const PACKED = {
+  title: 'It’s packed in here.',
+  sub: 'the app holds only so many people at once, and this room is full. keep this open: it lets you in as soon as somebody leaves.',
+  tonight: 'SEE MY NIGHT',
+  venue: 'pick another venue',
+};
+
 /** What a match is called on this phone: their name once you both said yes. */
 export const matchName = (m) => m?.name || (m?.intent === 'dance' ? 'Someone from the floor' : someone(m?.band));
 
@@ -174,13 +185,16 @@ export const MEET = {
 export const TALK = {
   title: 'Where are you?',
   sub: 'Only the people you met see this, and it goes once you have found each other.',
-  ready: ["I'm at the spot", "I'm by the stage", "I'm at the bar", "Can't see you: phone up", 'Five minutes late'],
+  ready: ["I'm by the stage", "I'm at the bar", "Can't see you: phone up", 'Five minutes late'],
   placeholder: 'say where you are',
   send: 'SEND',
   you: 'you',
   holdUp: 'HOLD IT UP',
   holdUpSub: 'tap anywhere to put it down',
 };
+
+/** A list too long to read: some of it at a time. */
+export const OTHERS = { line: (n, of) => 'showing ' + n + ' of ' + of + ' here', next: 'SHOW OTHERS' };
 
 /** Turning the band off and on, said where the band is talked about: the sheet, and How this works. */
 export const BAND_OFF = {
@@ -197,6 +211,8 @@ export const WHERE = {
   find: 'FIND ME',
   finding: 'finding where you are…',
   cant: "Can't find you — pick from the list.",
+  lost: 'No signal, so the list of venues is not here yet.',
+  lostSub: 'it is asked for again every few seconds. this page can stay open.',
   notHere: 'NOT HERE? ADD IT',
   oneOfThese: 'Is it one of these?',
   make: 'MAKE IT',
@@ -227,6 +243,9 @@ export const WATCH = {
   on: 'WE’LL TELL YOU. TAP TO STOP',
   said: (card) => 'someone is on ' + card + ' now.',
 };
+
+/** HOW LONG THE WAIT IS, as the venue's staff last said (relay/venue-info.js). */
+export const WAITS = { title: 'How long the wait is', at: (at) => 'said at ' + at };
 
 export const REPORT = {
   goes: 'goes to the venue team, with the time and the room.',

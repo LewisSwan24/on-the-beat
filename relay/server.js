@@ -21,6 +21,7 @@ import { rolling } from './limits.js';
 import { createMeter, formatLoad, startLine } from './load.js';
 import { nightOf } from './night.js';
 import { originAllowed } from './origin.js';
+import { heldOf, partFrame } from './parts.js';
 import { checkCode, entryPrint, isEntry } from './staff.js';
 import { openClips, openNight } from './store.js';
 import { createPusher, isPushService, loadKeys, subscriptionOf } from './push.js';
@@ -35,6 +36,8 @@ export const HEARD_GAP_MS = 5000;             // a wristband may say what it hea
 export const PUSH_EVERY_MS = 10_000;          // a venue's staff devices hear of new reports at most this often
 export const CARDS_PER_ADDRESS = 3;           // venue cards one network may make a night (venue cards spec §1)
 export const CARDS_MAX = 200;                 // venue cards the relay holds a night
+export const PEOPLE_MAX = 400;                // people in one room; PEOPLE_MAX in the environment, for a bigger or smaller machine
+const BACK_ROOM = 1.25;                       // and this much more for whoever was in it earlier tonight
 const MAX_FRAME = 1_600_000;          // a five-second clip, base64, with room to spare
 const CLIP_MAX = 1_200_000;           // bytes of video per clip
 const PHOTO_MAX = 300_000;            // bytes of one posed photo (dance-or-pose spec §2)
@@ -279,7 +282,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   clock = Date.now, pairCheckMs = PAIR_CHECK_MS, bandAloneMs = BAND_ALONE_MS, graceMs = GRACE_MS, nightTz,
   clientIpHeader, allClipsMax = ALL_CLIPS_MAX, clipEveryMs = CLIP_EVERY_MS, lightsEveryMs = 1000, pushSlack = PUSH_SLACK, pushClock = () => performance.now(), staffTokensMax = STAFF_TOKENS_MAX, staffTokensPerVenue = STAFF_TOKENS_PER_VENUE, staffCodes = process.env.STAFF_CODES, nightFile, saveEveryMs = 1000,
   pushKeysFile, pushAllowed = isPushService, pushEveryMs = PUSH_EVERY_MS, staffCheck = checkCode,
-  loadEveryMs = 0, loadSay = (line) => console.log(line), loadMeter, appCsp = 'full', handlesMax = HANDLES_MAX, cardsMax = CARDS_MAX } = {}) {
+  loadEveryMs = 0, loadSay = (line) => console.log(line), loadMeter, appCsp = 'full', handlesMax = HANDLES_MAX, cardsMax = CARDS_MAX, peopleMax = PEOPLE_MAX } = {}) {
   const now = () => clock();
   // The handles every room of this relay holds are one budget (relay/room.js, handleLedger), so a venue of any size cannot
   // take the machine's memory with it: past it a handle is worked out each time, and is the same.
@@ -311,6 +314,12 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   const saved = readNight();
   const here = fileURLToPath(new URL('..', import.meta.url));
   const dist = root ?? join(here, 'dist');
+  // The build this relay serves, by the name of each page's script: told to a page as it comes, which may be an older one
+  // left open through an update. None without a build.
+  const buildOf = (page, name) => {
+    try { return new RegExp('/assets/(' + name + '-[\\w-]+\\.js)').exec(readFileSync(join(dist, page), 'utf8'))?.[1] ?? null; } catch { return null; }
+  };
+  const builds = { app: buildOf('index.html', 'main'), staff: buildOf('staff.html', 'staff') };
   // The file SHOWS names (fly.toml points it at the volume) when it holds a usable show, else the list that ships with
   // the relay: a bad file is said in the log and never leaves the relay with none (docs/show-night.md).
   const shows = chooseShows(showsFile ?? process.env.SHOWS, join(here, 'relay', 'shows.json'));
@@ -434,38 +443,96 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   }
 
   /**
-   * Work nobody's message asked for: a timer's, or one person's share of it. An error in a timer would end the relay for
-   * everyone, so if it throws, that piece is lost and the rest goes on. Said in the log once a minute for each kind of work,
+   * Work nobody's message asked for: a timer's, or one person's share of it. If it throws, that piece is lost and the relay
+   * goes on for everyone else, where an error in a timer would end it. Said in the log once a minute for each kind of work,
    * with where it happened and nothing of whose it was.
    */
   const lastFailed = new Map();
   function safely(what, work) {
-    try { work(); } catch (e) {
+    try { return work(); } catch (e) {
       const t = Date.now();
-      if (t - (lastFailed.get(what) ?? -Infinity) < 60_000) return;
-      lastFailed.set(what, t);
-      const at = /[\w.-]+\.js:\d+/.exec(String(e?.stack ?? ''))?.[0];
-      console.log('timer: ' + what + ' threw (' + (e?.code || e?.name || 'unknown') + (at ? ' at ' + at : '') + ')');
+      if (t - (lastFailed.get(what) ?? -Infinity) >= 60_000) {
+        lastFailed.set(what, t);
+        const at = /[\w.-]+\.js:\d+/.exec(String(e?.stack ?? ''))?.[0];
+        console.log('timer: ' + what + ' threw (' + (e?.code || e?.name || 'unknown') + (at ? ' at ' + at : '') + ')');
+      }
+      return undefined;
     }
   }
 
+  /** Looked up once for a whole push: the room's board, and this room's wristbands by person, worn or being paired. */
+  function lookUp(r) {
+    const board = r.room.board();
+    const worn = new Map();
+    const pairing = new Map();
+    const here = [];
+    for (const b of bands.values()) {
+      if (b.key === r.key && b.person && !worn.has(b.person)) worn.set(b.person, b);
+      if (b.pending?.key === r.key && !pairing.has(b.pending.person)) pairing.set(b.pending.person, b);
+      if (b.key === r.key || b.pending?.key === r.key) here.push(b);
+    }
+    return { board, worn, pairing, here };
+  }
+
+  /**
+   * One phone's view, sent if it is not what that phone has. A phone that says it is not being looked at is caught up every
+   * POCKET_MS at most: at a show most are in a pocket, and working out a view for each of them on every push is what fills
+   * the machine. It is caught up at once when it is looked at again, and never kept waiting for a pairing's YES.
+   */
+  function viewTo(r, ws, { board, worn, pairing }, evenIfAway = false) {
+    if (ws.seen === false && !evenIfAway && !pairing.has(ws.me) && Date.now() - (ws.viewedAt ?? -Infinity) < POCKET_MS) {
+      ws.behind = true;
+      later(r);
+      return;
+    }
+    ws.behind = false;
+    ws.viewedAt = Date.now();
+    const view = r.room.viewFor(ws.me, board);
+    if (!view) return;
+    const b = worn.get(ws.me) ?? null;
+    // Its own field: me.band is where in the room they are.
+    view.me.wristband = b ? { battery: b.battery, live: !!b.ws, off: !b.ws && !!b.off, ...(r.room.bandsBack() ? { back: r.room.bandsBack() } : {}) } : null;
+    // A pairing waiting for YES belongs to the person, not the socket: every phone of theirs is asked.
+    view.me.check = pairing.get(ws.me)?.pending.number ?? null;
+    view.me.clip = addressed(view.me.clip, ws.me);
+    // Whether a report here reaches anyone: only a venue with a staff page has a team to read it.
+    view.team = staffEntries.has(r.key);
+    for (const c of view.floor) c.ref = addressed(c.ref, ws.me);
+    if (ws.parts) {
+      const held = heldOf(view);
+      const text = ws.held ? partFrame(ws.held, held) : JSON.stringify({ t: 'view', view });
+      ws.held = held;
+      if (text) ws.send(text);
+      return;
+    }
+    const text = JSON.stringify({ t: 'view', view });
+    if (text !== ws.lastView) { ws.lastView = text; ws.send(text); }
+  }
+
+  /** What waits for the pockets: once, POCKET_MS from the first thing that had to. */
+  function later(r) {
+    r.late ??= setTimeout(() => { r.late = null; safely('catch up', () => catchUp(r)); }, POCKET_MS);
+  }
+
+  /** The phones held back in a pocket, or one of them that is being looked at again, get what they missed. */
+  function catchUp(r, only = null) {
+    if (closing) return;
+    const those = [...r.sockets].filter((ws) => ws.behind && (!only || ws === only));
+    const calls = !only && r.callsDue;
+    if (!those.length && !calls) return;
+    const found = lookUp(r);
+    for (const ws of those) safely('view', () => viewTo(r, ws, found, true));
+    if (calls) callAsleep(r, found.board);
+  }
+
   function pushNow(r) {
-    for (const ws of r.sockets) safely('view', () => {
-      const view = r.room.viewFor(ws.me);
-      if (!view) return;
-      const b = bandOf(r.key, ws.me);
-      // Its own field: me.band is where in the room they are.
-      view.me.wristband = b ? { battery: b.battery, live: !!b.ws, off: !b.ws && !!b.off } : null;
-      // A pairing waiting for YES belongs to the person, not the socket: every phone of theirs is asked.
-      view.me.check = pendingOf(r.key, ws.me)?.pending.number ?? null;
-      view.me.clip = addressed(view.me.clip, ws.me);
-      // Whether a report here reaches anyone: only a venue with a staff page has a team to read it.
-      view.team = staffEntries.has(r.key);
-      for (const c of view.floor) c.ref = addressed(c.ref, ws.me);
-      const text = JSON.stringify({ t: 'view', view });
-      if (text !== ws.lastView) { ws.lastView = text; ws.send(text); }
-    });
-    for (const b of bands.values()) if (b.key === r.key || b.pending?.key === r.key) safely('band', () => showBand(b));
+    const found = lookUp(r);
+    const { board, here } = found;
+    for (const ws of r.sockets) safely('view', () => viewTo(r, ws, found));
+    for (const b of here) safely('band', () => showBand(b, clock(), b.key === r.key ? board : undefined));
+    // Sleeping phones are looked over as often as pocketed ones: each is a view of its own to work out.
+    if (r.tells.size && Date.now() - (r.calledAt ?? -Infinity) >= POCKET_MS) callAsleep(r, board);
+    else if (r.tells.size) { r.callsDue = true; later(r); }
     reportsTo(r);
     saidTo(r);
   }
@@ -555,15 +622,17 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     return true;
   }
 
-  function showBand(b, now = clock()) {
+  function showBand(b, now = clock(), board = undefined) {
     if (!b.ws) return;
     const r = b.key ? rooms.get(b.key) : null;
-    const view = r?.room.viewFor(b.person) ?? null;
+    const view = r?.room.viewFor(b.person, board, { lists: false }) ?? null;
     const sound = r?.sound.get(b.person) ?? null;
     const beat = r?.beat.get(b.person) ?? null;
-    const waves = view ? r.room.wavesAt(b.person) : [];
-    const text = JSON.stringify({ t: 'show', show: bandShow({ view, battery: b.battery, code: b.code, check: b.pending?.number ?? null, waiting: b.waiting, testUntil: b.testUntil, sound, beat, waves, now }) });
-    if (text !== b.lastShow) { b.lastShow = text; b.ws.send(text); }
+    const calm = r?.calm.get(b.person) ?? null;
+    const waves = view ? r.room.wavesAt(b.person, board) : [];
+    const text = JSON.stringify({ t: 'show', show: bandShow({ view, battery: b.battery, code: b.code, check: b.pending?.number ?? null, waiting: b.waiting, testUntil: b.testUntil, slow, ...own, waves, next, news, team: staffEntries.has(b.key), now }) });
+    // The venue's time goes with a show and never makes one: the band counts on from it.
+    if (text !== b.lastShow) { b.lastShow = text; b.ws.send(view ? text.slice(0, -2) + ',"clock":' + minuteOf(clockOf(now)) + '}}' : text); }
   }
 
   /** Nobody's, and nobody is pairing it: fresh letters while it is worn; forgotten when it is not. */
@@ -1052,6 +1121,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     ws.staff = { key, night, hash: tokenHashOf(token) };
     r.staff.add(ws);
     ws.send(JSON.stringify({ t: 'staff', ok: true, venue: key, token, push: pusher.publicKey }));
+    if (builds.staff) ws.send(JSON.stringify({ t: 'build', build: builds.staff }));
     reportsTo(r, new Set([ws]));
     saidTo(r, new Set([ws]));
   }
@@ -1383,8 +1453,16 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       // it stays, and whoever was here tonight has some room kept to come back to. So does somebody who needs the venue's
       // team: HELP_ROOM more, and no more than that, since any phone can say so.
       const space = peopleMax * (nextRoom.room.wasHere(me) ? BACK_ROOM : 1) + (m.help === true && staffEntries.has(key) ? HELP_ROOM : 0);
+      if (!nextRoom.room.has(me) && nextRoom.room.size() >= space) {
+        ws.send(JSON.stringify({ t: 'error', why: 'room full' }));
+        return;
+      }
       ws.r = nextRoom;
       ws.me = me;
+      // A phone that can put a view together from its parts says so; every join starts from a whole one.
+      ws.parts = m.parts === true;
+      ws.held = null;
+      ws.viewedAt = undefined;   // the first view of a join never waits
       stopGrace(ws.r, me);
       ws.r.heard.set(me, now());
       // `quiet` counts only if this join makes the person.
@@ -1394,6 +1472,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (b?.quiet) { ws.r.room.setInvisible(me, true, 'band'); b.quiet = false; }
       ws.r.sockets.add(ws);
       push(ws.r);
+      if (builds.app) ws.send(JSON.stringify({ t: 'build', build: builds.app }));
       return;
     }
     const r = ws.r;
@@ -1478,6 +1557,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'found': room.found(me, m.match); break;
       case 'finish': room.finish(me, String(m.match ?? ''), String(m.say ?? '')); break;
       case 'admit': room.admit(me, String(m.join ?? ''), String(m.say ?? '')); break;
+      case 'moveSay': room.answerMove(me, String(m.match ?? ''), String(m.ask ?? ''), m.yes === true); break;
+      case 'others': room.others(me, String(m.list ?? '')); break;
       case 'helpLow': room.setHelpLow(me, m.on); break;
       case 'noArea': if (typeof m.on === 'boolean') room.setNoArea(me, m.on); break;
       case 'passed': room.setPassed(me, m.list); break;
@@ -1729,9 +1810,15 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   // A pairing check that timed out, and every wristband's face, once a second.
   function tickBands(at = now()) {
     for (const b of [...bands.values()]) if (b.pending && at >= b.pending.until) safely('pairing', () => dropPending(b, 'timeout'));
-    for (const b of bands.values()) safely('band', () => showBand(b, at));
+    // A room's wristbands share its board: what they are drawn from is worked out once a tick, not once a band.
+    const boards = new Map();
+    for (const b of bands.values()) {
+      const room = b.ws && b.key ? rooms.get(b.key)?.room : null;
+      if (room && !boards.has(b.key)) boards.set(b.key, room.board());
+      safely('band', () => showBand(b, at, room ? boards.get(b.key) : undefined));
+    }
   }
-  const lights = setInterval(() => tickBands(), lightsEveryMs);
+  const lights = setInterval(() => safely('bands', () => tickBands()), lightsEveryMs);
   // Who is near whom, worked out in each room; only the views that changed are sent (push).
   function tickNear() {
     for (const r of rooms.values()) safely('clock', () => {
@@ -1754,6 +1841,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     });
   }
   const nearly = setInterval(() => tickNear(), NEAR_TICK_MS);
+  // A meeting set for later comes due with nobody doing anything: the sleeping phones are looked over by the clock too.
+  const telling = setInterval(() => { for (const r of rooms.values()) if (r.tells.size) safely('call', () => callAsleep(r, r.room.board())); }, TELL_TICK_MS);
   // The relay's own load, said every loadEveryMs while anyone is on it (relay/load.js): counts and sizes, no names. The
   // meter is read when nobody is too, so the first line after a quiet spell covers its own minute, not everything since.
   const meter = loadEveryMs > 0 ? (loadMeter ?? createMeter()) : null;
@@ -1784,7 +1873,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     // A venue with a staff page keeps tonight's reports for its team once everyone has gone; 06:00 clears them.
     if (staffEntries.has(r.key) && r.room.hasReports()) return;
     // And what its staff said for tonight, so times moved before doors are there when the doors open.
-    if (r.room.opener() || r.room.notice() || r.room.times() || r.room.closed()) return;
+    if (r.room.staffSaid()) return;
     // And a venue card, so the room the people at an unlisted gig made is still listed for the next to arrive.
     if (r.room.card()) return;
     for (const b of bands.values()) if (b.key === r.key && b.ws) return;
@@ -1834,6 +1923,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       }
       const forgotten = [...over, ...r.room.forgetLeft(lastNight)];
       if (!forgotten.length) continue;
+      if (r.once) r.once = new Set([...r.once].filter((x) => !forgotten.includes(x.slice(0, x.indexOf('|')))));
       for (const me of forgotten) {
         for (const [ref, c] of r.clips) if (c.by === me) r.clips.delete(ref);
         for (const kept of [r.heard, r.sound, r.beat]) kept.delete(me);
@@ -2100,10 +2190,11 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         clearInterval(keeper);
         for (const w of alerts.values()) clearTimeout(w.timer);
         // Written before a socket closes, so a wristband still worn is written worn (§2).
-        save();
+        safely('save', () => save());
         for (const r of rooms.values()) {
           for (const t of r.left.values()) clearTimeout(t);
           clearTimeout(r.due);
+          clearTimeout(r.late);
         }
         for (const ws of wss.clients) ws.terminate();
         // A clip still being written lands before the relay is called closed: the next start looks for it.
@@ -2138,6 +2229,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv
     pushKeysFile,
     loadEveryMs,
     appCsp,
+    // How many people one room takes: a whole number of ten or more, or the usual.
+    peopleMax: /^[1-9]\d{1,5}$/.test(process.env.PEOPLE_MAX ?? '') ? Number(process.env.PEOPLE_MAX) : undefined,
   });
   console.log(appCsp === 'full' ? 'app policy: full' : 'app policy: the framing rule only (APP_CSP=framing-only)');
   console.log('ON THE BEAT relay on http://localhost:' + relay.port + '/');

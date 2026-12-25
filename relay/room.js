@@ -75,6 +75,14 @@ const HELP_AGAIN_MS = 2 * 60_000;  // an ask for help, or an urgent report, that
 const HELP_AGAIN_MAX = 3;          // and this many times
 const TEAM_NAME_MAX = 16;          // what somebody on the venue's team goes by on the staff page
 const DUO_WORDS = ['ok?', 'good', 'come', 'wait', 'going'];
+export const LIST_MAX = 40;    // the rows of a list one phone is sent at a time
+export const SHOW_FOR = [15, 30, 60];   // minutes a card can be shown for before it puts itself away
+const LOOK_EACH = 12;          // changes to it a night
+const LOOK_GAP_MS = 5000;
+const WIPE_GAP_MS = 5000;      // two taps on the same button are one
+const AGAIN_MAX = 2;           // times a meeting's number is brought back
+const MOVE_EACH = 4;           // asks to move one meeting, a person
+const MOVE_AFTER_NO_MS = 2 * 60_000;
 const GO_SAID_MS = 15 * 60_000;       // and is said for this long once it has come
 const WORDS_GAP_MS = 20_000;   // changed words of an open ask for help call the team at most this often,
 const WORDS_MAX = 8;           // and this many times
@@ -226,6 +234,14 @@ export function createRoom({
   // A meeting's notes, by group: [{ by, text, at }]; and each person's ration in it, by group + '>' + id. Kept in
   // memory only, never in the night file, and gone once nobody in the meeting has anything left to find.
   const notes = new Map();
+  const moveBy = new Map();   // group + '>' + id -> how many asks somebody made in it, and when the last
+  let nextMove = 1;
+  const lookBy = new Map();   // id -> how often they changed how they will be known tonight, and when the last
+  const taken = new Map();    // 'a>b' -> the number of a wave taken back: waving again is not a new wave
+  const stayed = new Map();   // group -> the last ask somebody said no to: { by, at }, told to the one who asked
+  const duoPoints = new Map(); // id -> the spot the two go to if they lose each other: the same under both ids
+  const duoWords = new Map();  // id -> the last word they said to that friend: { word, at }
+  const turns = new Map();    // id + '|' + list -> which of a long list a phone is sent: { ids, at }
   const noteBy = new Map();
   let nextJoin = 1;
   // id -> what the room keeps of someone who left tonight: their last rev, so a
@@ -325,6 +341,7 @@ export function createRoom({
     // Nor, from before these, notices for later and people taken off the app.
     plans = (Array.isArray(restore.plans) ? restore.plans : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at));
     nextPlan = plans.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) + 1 || n), 1);
+    for (const [k, n] of Array.isArray(restore.taken) ? restore.taken : []) if (Number.isFinite(n)) taken.set(k, n);
     for (const [id, at] of Array.isArray(restore.benched) ? restore.benched : []) if (typeof id === 'string') benched.set(id, at);
     // Answers are for the quiz they were given against: a corrected quiz starts everyone again.
     // And for the deal they were asked in: answers saved before deals, or with another size of deal, are in another order.
@@ -432,6 +449,8 @@ export function createRoom({
     if (asked) asked.lastBand = p.band;
     people.delete(id);
     practising.delete(id);
+    // How they would rather meet is said again by their phone if they come back, so it is not kept while they are away.
+    stepFree.delete(id);
     staffedFor.delete(id);
     passes.delete(id);
     // Their handles go with them: the ones they were shown, and everyone else's of them.
@@ -452,6 +471,7 @@ export function createRoom({
     deals.delete(id);
     lastAnswer.delete(id);
     benched.delete(id);
+    for (const k of [...turns.keys()]) if (k.startsWith(id + '|')) turns.delete(k);
     blocks.delete(id);
     for (const ids of blocks.values()) ids.delete(id);
     const theirs = (k) => k.split('>').includes(id);
@@ -624,6 +644,21 @@ export function createRoom({
     notice = t ? { text: t, at: now() } : null;
     return true;
   }
+  /** Somebody put the important notice away: they have read it. True when that is news. */
+  function readLoud(id, at) {
+    if (!people.has(id) || !notice?.loud || notice.at !== at || loudRead.has(id)) return false;
+    loudRead.add(id);
+    return true;
+  }
+  /** How many of the people here have read it, for staff: numbers alone, and a small one only as small. Null with none standing. */
+  function loudReadOut() {
+    if (!notice?.loud) return null;
+    const count = (n) => (n > 0 && n < FEW ? { few: true } : { n });
+    return { read: count([...loudRead].filter((id) => people.has(id)).length), here: count(people.size) };
+  }
+  /** A notice's words, on one line. The same notice in Chinese may stand beside it, for phones that read Chinese. */
+  const lineOf = (text) => clip(typeof text === 'string' ? text.replace(/\s+/g, ' ') : '', NOTICE_MAX);
+
   /** A notice for later tonight: PLANS_MAX at most, each between now and PLAN_AHEAD_MS from now. True when kept. */
   function planNotice(text, at, zh) {
     const t = lineOf(text);
@@ -823,9 +858,9 @@ export function createRoom({
    * Everyone still in a group: in one of its pairs not finished, in the room right now or not. Someone who stepped
    * out is still in the meeting, and is still asked before anyone joins it.
    */
-  const inGroup = (g) => {
+  const inGroup = (g, among = matches.values()) => {
     const ids = new Set();
-    for (const m of matches.values()) {
+    for (const m of among) {
       if (groupOf(m) !== g || m.finishedAt) continue;
       ids.add(m.a);
       ids.add(m.b);
@@ -977,10 +1012,12 @@ export function createRoom({
       may: (viewer, t) => people.get(t).armed === 'hi',
       take: (viewer, t) => {
         const k = viewer + '>' + t;
-        // A second wave keeps the first one's number: it is not newer.
-        if (waves.has(k)) return;
-        const n = Math.max(now(), (latest.get(t) ?? 0) + 1);
-        latest.set(t, n);
+        // A second wave keeps the first one's number: it is not newer. One that was quiet and is not now is new to them.
+        if (waves.has(k) && (quietly === true || !quietWaves.has(k))) return;
+        if (quietly === true) quietWaves.add(k); else quietWaves.delete(k);
+        // Nor is one taken back and waved again: it keeps its number, so nobody's wrist is called twice by one person.
+        const n = taken.get(k) ?? Math.max(now(), (latest.get(t) ?? 0) + 1);
+        latest.set(t, Math.max(latest.get(t) ?? 0, n));
         waves.set(k, n);
       },
       // Who is showing blue, as a band and at most a pick — and whether they waved at you.
@@ -996,9 +1033,10 @@ export function createRoom({
       take: (viewer, t) => { likes.set(viewer + '>' + t, true); },
       // Everyone's answer, liked as an answer, never as a face.
       list: 'wall',
-      rows: (id, others, row) => others.filter((p) => p.pick).map((p) => ({
-        ...row(p), pick: p.pick, liked: likes.has(id + '>' + p.id),
-      })),
+      rows: (id, sees, row, b, some) => {
+        const mine = b.liked.from.get(id);
+        return some(sees(b.picked), (p) => mine?.has(p.id)).map((p) => ({ ...row(p), pick: p.pick, liked: !!mine?.has(p.id) }));
+      },
     },
     // LET'S DANCE!: a dance back, your own five seconds or a pose, straight to someone who danced where you could see.
     dance: {
@@ -1007,12 +1045,18 @@ export function createRoom({
       take: (viewer, t, ref) => { dances.set(viewer + '>' + t, String(ref)); },
       // Five seconds each. One sent straight to you comes first, and says so.
       list: 'floor',
-      rows: (id, others, row) => others.flatMap((p) => {
-        const toYou = dances.get(p.id + '>' + id);
-        if (!toYou && !p.clip) return [];
-        const ref = toYou ?? p.clip.ref;
-        return [{ ...row(p), ref, kind: clipKind(ref), toYou: !!toYou, dancedBack: dances.has(id + '>' + p.id) }];
-      }).sort((a, b) => b.toYou - a.toYou),
+      rows: (id, sees, row, b, some) => {
+        const mine = b.danced.from.get(id);
+        const yours = b.danced.to.get(id);
+        // Nobody danced straight to them: the floor is only who has a clip on it.
+        const theirs = sees(yours ? b.showing : b.dancing).filter((p) => p.clip || yours?.has(p.id));
+        return some(theirs, (p) => mine?.has(p.id) || yours?.has(p.id)).flatMap((p) => {
+          const toYou = yours?.has(p.id) ? dances.get(p.id + '>' + id) : null;
+          if (!toYou && !p.clip) return [];
+          const ref = toYou ?? p.clip.ref;
+          return [{ ...row(p), ref, kind: clipKind(ref), toYou: !!toYou, dancedBack: !!mine?.has(p.id) }];
+        }).sort((x, y) => y.toYou - x.toYou);
+      },
     },
     // LET'S GUESS: a team-up, between two people who both finished tonight's quiz.
     guess: {
@@ -1396,10 +1440,10 @@ export function createRoom({
     return k >= 32 && k !== 127 && !(k >= 0x202a && k <= 0x202e) && !(k >= 0x2066 && k <= 0x2069);
   }).join('').trim();
   /** Is anyone in this meeting still looking for someone: a pair in it not finished and not found by both. */
-  const looking = (g) => [...matches.values()].some((x) => groupOf(x) === g && !x.finishedAt && !(x.found[x.a] && x.found[x.b]));
+  const looking = (g, among = [...matches.values()]) => among.some((x) => groupOf(x) === g && !x.finishedAt && !(x.found[x.a] && x.found[x.b]));
   /** May `id` read and write meeting `g`'s notes: still in it, and someone in it still looking. */
-  const talkOpen = (g, id) => looking(g)
-    && [...matches.values()].some((x) => groupOf(x) === g && !x.finishedAt && (x.a === id || x.b === id));
+  const talkOpen = (g, id, among = [...matches.values()]) => looking(g, among)
+    && among.some((x) => groupOf(x) === g && !x.finishedAt && (x.a === id || x.b === id));
 
   /**
    * After MEET and before everyone said FOUND: a few words to everyone in the meeting about where you are. False for
@@ -1418,6 +1462,96 @@ export function createRoom({
     noteBy.set(key, { n: mine.n + 1, at: now() });
     notes.set(group, [...(notes.get(group) ?? []), { by: viewer, text: said, at: now() }].slice(-NOTES_KEPT));
     sweepNotes();
+    return true;
+  }
+
+  /** Asks the others in a meeting to move it: `at` a time later tonight, or 0 for now; `spot` one of the venue's. */
+  function askMove(viewer, matchId, at, spot) {
+    const m = [...matches.values()].find((x) => x.id === matchId && (x.a === viewer || x.b === viewer));
+    const g = m && groupOf(m);
+    if (!m || !talkOpen(g, viewer) || benched.has(viewer)) return false;
+    const later = at === 0 ? 0 : Number.isFinite(at) && at > now() && at <= now() + MOVE_AHEAD_MS ? at : null;
+    if (later === null || !openSpots().includes(spot)) return false;
+    if (spot === m.spot && later === (m.meetAt ?? 0)) return false;   // as it is already
+    // One ask at a time: somebody else's is answered first, so nobody says yes to one and gets another.
+    const open = openMove(g);
+    if (open && open.by !== viewer) return false;
+    // A ration of its own, that taking an ask back or a no does not give back; and after a no, a wait.
+    const k = g + '>' + viewer;
+    const mine = moveBy.get(k) ?? { n: 0, at: -Infinity };
+    const said = stayed.get(g);
+    if (mine.n >= MOVE_EACH || now() - mine.at < MOVE_GAP_MS || (said?.by === viewer && now() - said.at < MOVE_AFTER_NO_MS)) return false;
+    moveBy.set(k, { n: mine.n + 1, at: now() });
+    moves.set(g, { id: 'q' + nextMove++, by: viewer, at: now(), when: later, spot, yes: [viewer] });
+    return true;
+  }
+
+  /** The ask open in a meeting, or null: one whose person has left it, or is off the app, is nobody's to answer. */
+  function openMove(g) {
+    const ask = moves.get(g);
+    if (!ask) return null;
+    if (inGroup(g).has(ask.by) && !benched.has(ask.by)) return ask;
+    moves.delete(g);
+    return null;
+  }
+
+  /**
+   * Answers an ask to move a meeting: once everyone still in it said yes it moves, and one no ends the ask. The answer
+   * names the ask it was given to, so a yes to one time and place is never a yes to another.
+   */
+  function answerMove(viewer, matchId, askId, yes) {
+    const m = [...matches.values()].find((x) => x.id === matchId && (x.a === viewer || x.b === viewer));
+    const g = m && groupOf(m);
+    const ask = g && openMove(g);
+    if (!ask || ask.id !== askId || !talkOpen(g, viewer) || benched.has(viewer)) return false;
+    if (!yes) {
+      moves.delete(g);
+      if (ask.by !== viewer) stayed.set(g, { by: ask.by, at: now() });
+      return true;
+    }
+    if (ask.yes.includes(viewer)) return false;
+    ask.yes.push(viewer);
+    if (![...inGroup(g)].every((id) => ask.yes.includes(id))) return true;
+    moves.delete(g);
+    for (const x of matches.values()) {
+      if (groupOf(x) !== g || x.finishedAt) continue;
+      x.spot = ask.spot;
+      // Now means from this yes: the number shows for its fifteen minutes again.
+      x.meetAt = ask.when || now();
+      x.movedAt = now();
+      delete x.movedBy;
+    }
+    return true;
+  }
+
+  /**
+   * STILL LOOKING: the number has gone out and they have not found each other. Either may bring it back for everyone in the
+   * meeting, at the same spot, for its fifteen minutes; AGAIN_MAX times a meeting, since it calls on the other's wrist too.
+   */
+  function lookAgain(viewer, matchId) {
+    const m = [...matches.values()].find((x) => x.id === matchId && (x.a === viewer || x.b === viewer));
+    const g = m && groupOf(m);
+    if (!m || m.finishedAt || !talkOpen(g, viewer) || benched.has(viewer)) return false;
+    if (meetingOpen(m, now()) || (m.meetAt ?? 0) > now() || (m.again ?? 0) >= AGAIN_MAX) return false;
+    const n = (m.again ?? 0) + 1;
+    for (const x of matches.values()) {
+      if (groupOf(x) !== g || x.finishedAt) continue;
+      Object.assign(x, { meetAt: now(), movedAt: now(), movedBy: 'again', againBy: viewer, again: n });
+    }
+    return true;
+  }
+
+  /** How the people you met will know you: a few words, for them alone. Empty takes it back. */
+  function setLook(id, text) {
+    if (!people.has(id)) return false;
+    const t = [...plain(text)].slice(0, LOOK_MAX).join('');
+    if (t === (looks.get(id) ?? '')) return true;       // said again after a reconnect
+    if (!t) return looks.delete(id);                    // taking it back never waits
+    // Rationed as notes are: it is words of one person's on another's screen.
+    const mine = lookBy.get(id) ?? { n: 0, at: -Infinity };
+    if (benched.has(id) || mine.n >= LOOK_EACH || now() - mine.at < LOOK_GAP_MS) return false;
+    lookBy.set(id, { n: mine.n + 1, at: now() });
+    looks.set(id, t);
     return true;
   }
 
@@ -1445,7 +1579,7 @@ export function createRoom({
     }
   }
   /** When `id` came into meeting `g`: their first pair in it still going. */
-  const cameInto = (g, id) => Math.min(...[...matches.values()]
+  const cameInto = (g, id, among = [...matches.values()]) => Math.min(...among
     .filter((x) => groupOf(x) === g && !x.finishedAt && (x.a === id || x.b === id)).map((x) => x.at));
 
   function found(viewer, matchId) {
@@ -1530,6 +1664,88 @@ export function createRoom({
     return null;
   }
 
+  /** The yeses of a card both ways round: to -> who gave them one, and from -> who they gave one. */
+  const bothWays = (yeses, untold = null) => {
+    const to = new Map();
+    const from = new Map();
+    for (const k of yeses.keys()) {
+      const at = k.indexOf('>');
+      const a = k.slice(0, at);
+      const b = k.slice(at + 1);
+      if (!to.has(b)) to.set(b, new Set());
+      if (!from.has(a)) from.set(a, new Set());
+      if (!untold?.has(k)) to.get(b).add(a);
+      from.get(a).add(b);
+    }
+    return { to, from };
+  };
+
+  /**
+   * What every view of one push is made from, worked out once for all of them: who is showing, who is on each card, each
+   * card's yeses by person, and the matches by person and by meeting. A view used to look all of it up again by walking the
+   * whole room, and a push is as many views as there are people. Good only until something changes: a push makes its own.
+   */
+  function board() {
+    const showing = [...people.values()].filter((p) => !p.invisible && !practises(p.id));
+    const met = new Map();
+    const groups = new Map();
+    const add = (map, k, m) => { if (map.has(k)) map.get(k).push(m); else map.set(k, [m]); };
+    for (const m of matches.values()) {
+      if (m.hid !== m.a) add(met, m.a, m);
+      if (m.hid !== m.b) add(met, m.b, m);
+      add(groups, groupOf(m), m);
+    }
+    const on = (c) => { const n = showing.filter((p) => p.armed === c).length; return n >= FEW ? n : 0; };
+    return {
+      showing, met, groups, busy: Object.fromEntries(INTENTS.map((c) => [c, on(c)])),
+      hi: showing.filter((p) => p.armed === 'hi'),
+      picked: showing.filter((p) => p.pick),
+      wanted: mostWanted(showing.filter((p) => p.pick)),
+      dancing: showing.filter((p) => p.clip),
+      teaming: quiz ? showing.filter((p) => p.armed === 'guess' && doneOf(p.id)) : [],
+      waved: bothWays(waves, quietWaves), liked: bothWays(likes), danced: bothWays(dances), asked: bothWays(teams),
+      asks: [...joins.values()].filter(joinOpen),
+    };
+  }
+
+  /** A list of people showing (from a board), less whoever this person may not see: themselves, and a block either way. */
+  const seesFrom = (id) => {
+    if (!people.has(id) || people.get(id).invisible || practises(id)) return () => [];
+    const mine = blocks.get(id);
+    const friend = duos.get(id);   // they know where their own friend is
+    const passed = passes.get(id);
+    return (list) => list.filter((p) => p.id !== id && !passed?.has(handle(id, p.id)) && p.id !== friend && !mine?.has(p.id) && !blocks.get(p.id)?.has(id));
+  };
+
+  // ---------- a full room ----------
+  //
+  // A phone is sent LIST_MAX of a list, not all of it: nobody reads two hundred rows, and sending them to two hundred
+  // phones is what a full room costs the relay most. Which ones is each viewer's own turn through the list, so everyone
+  // is shown to somebody, and they stay while they are here; others() turns to the next. Whoever a yes went to or came
+  // from is always among them.
+
+  function someOf(id, list, all, must) {
+    if (all.length <= LIST_MAX) return all;
+    const k = id + '|' + list;
+    if (!turns.has(k)) turns.set(k, { ids: new Set(), at: parseInt(handle(id, id).slice(0, 6), 16) });
+    const turn = turns.get(k);
+    const here = new Set(all.map((p) => p.id));
+    for (const x of turn.ids) if (!here.has(x)) turn.ids.delete(x);
+    for (let i = 0; i < all.length && turn.ids.size < LIST_MAX; i += 1) {
+      turn.at = (turn.at + 1) % all.length;
+      turn.ids.add(all[turn.at].id);
+    }
+    return all.filter((p) => turn.ids.has(p.id) || must(p));
+  }
+
+  /** The next LIST_MAX of a list ('near', 'wall', 'floor' or 'teams'), for one viewer. */
+  function others(id, list) {
+    const turn = turns.get(id + '|' + list);
+    if (!turn) return false;
+    turn.ids.clear();
+    return true;
+  }
+
   /** Everyone a person may see right now: nobody while they are NOT NOW. */
   const seen = (id) => (people.get(id)?.invisible || practises(id) ? [] : [...people.values()].filter((p) => shows(id, p.id)));
   /**
@@ -1537,7 +1753,7 @@ export function createRoom({
    * (below). The phone's list and wavesAt() both come from here.
    */
   const blueOf = (id, others) => others.filter((p) => p.armed === 'hi' && !hidden(id, p.id));
-  const blue = (id) => blueOf(id, seen(id));
+
 
   // ---------- near ----------
 
@@ -1654,28 +1870,38 @@ export function createRoom({
    * The waves a person's phone lists as waved at them and not yet waved back,
    * newest first, each with its number: what their wristband is told.
    */
-  function wavesAt(id) {
-    return blue(id)
-      .filter((p) => waves.has(p.id + '>' + id) && !waves.has(id + '>' + p.id))
+  function wavesAt(id, b = board()) {
+    const from = b.waved.to.get(id);
+    if (!from) return [];
+    return blueOf(id, seesFrom(id)(b.hi.filter((p) => from.has(p.id))))
+      .filter((p) => !waves.has(id + '>' + p.id))
       .map((p) => ({ handle: handle(id, p.id), n: waves.get(p.id + '>' + id) }))
       .sort((a, b) => b.n - a.n);
   }
 
-  /** Everything one phone may know, and nothing else. */
-  function viewFor(id) {
+  /**
+   * Everything one phone may know, and nothing else. `b` is the board of the push it is for. A wristband shows none of the
+   * cards' lists, so its view is made without them (`lists` false).
+   */
+  function viewFor(id, b = board(), { lists = true } = {}) {
     const me = people.get(id);
     if (!me) return null;
     const sees = seesFrom(id);
     const met = b.met.get(id) ?? [];
     const row = (p) => ({ handle: handle(id, p.id), band: seenBand(p.id), ...(friendOf(p.id) ? { two: true } : {}) });
+    const counts = {};
+    // Whether anyone is on a card this person asked about: what its list would show them, and no more.
+    const anyOn = (card) => { let n = 0; if (!pausedAt && !isClosed(card)) plays[card].rows(id, sees, row, b, (all) => { n = all.length; return []; }); return n > 0; };
     return {
       me: {
-        armed: me.armed, invisible: me.invisible, was: me.invisible ? comeBackTo(me) : null, practice: practises(id), pick: me.pick, band: me.band, name: me.name, clip: me.clip?.ref ?? null, ...([...dances.keys()].some((k) => k.startsWith(id + '>')) ? { sentBack: true } : {}), clipKind: me.clip ? clipKind(me.clip.ref) : null,
-        rev: me.rev, seq: me.seq, by: me.by, fresh: me.by === 'relay',
+        armed: me.armed, invisible: me.invisible, was: me.invisible ? comeBackTo(me) : null, practice: practises(id), pick: me.pick, band: seenBand(id), name: me.name, clip: me.clip?.ref ?? null, ...(b.danced.from.get(id)?.size ? { backs: b.danced.from.get(id).size } : {}), clipKind: me.clip ? clipKind(me.clip.ref) : null,
       },
       // Each card's list: near, wall and floor (plays, above).
       // A card the venue closed tonight lists nobody.
       ...Object.fromEntries(Object.entries(plays).map(([card, play]) => [play.list, isClosed(card) ? [] : play.rows(id, others, row)])),
+      // How long each list is, when a phone is sent only some of it; and how many others called the opener.
+      counts,
+      calledToo: opener ? sees(b.picked).filter((p) => trackKey(p.pick) === trackKey(opener.track)).length : 0,
       // The cards open here tonight, in their order: the ones a phone lays out and a person may arm.
       cards: INTENTS.filter((c) => !isClosed(c)),
       // Shown greyed beside them, never armed: LET'S GUESS where there are no questions. A card the staff closed is not.
@@ -1702,7 +1928,7 @@ export function createRoom({
         const other = m.a === id ? m.b : m.a;
         const apart = !m.finishedAt && !(m.found[m.a] && m.found[m.b]);   // still looking for each other
         const both = m.keep[m.a] && m.keep[m.b];
-        const rest = m.finishedAt ? [] : [...inGroup(groupOf(m))].filter((x) => x !== id && x !== other);
+        const rest = m.finishedAt ? [] : [...inGroup(groupOf(m), b.groups.get(groupOf(m)))].filter((x) => x !== id && x !== other);
         return {
           id: m.id, intent: m.intent, at: m.at, spot: m.spot, number: m.number,
           // The meeting it is part of, and who else is still in it, by the names they gave.
@@ -1730,14 +1956,13 @@ export function createRoom({
       // Each meeting you are in where someone is still looking: what its people said about where they are, by group.
       // Only what was said since you came into it. (A block takes the blocker out of the meeting, so nobody here is
       // someone they blocked.)
-      talk: Object.fromEntries([...new Set([...matches.values()]
-        .filter((m) => (m.a === id || m.b === id) && !m.finishedAt).map(groupOf))]
-        .filter((g) => talkOpen(g, id))
-        .map((g) => [g, { group: g, notes: (notes.get(g) ?? []).filter((n) => n.at >= cameInto(g, id)).map((n) => ({ name: n.by === id ? '' : nameIn(n.by, g), text: n.text, at: n.at, mine: n.by === id })) }])),
+      talk: Object.fromEntries([...new Set(met.filter((m) => !m.finishedAt).map(groupOf))]
+        .filter((g) => talkOpen(g, id, b.groups.get(g)))
+        .map((g) => [g, { group: g, notes: (notes.get(g) ?? []).filter((n) => n.at >= cameInto(g, id, b.groups.get(g))).map((n) => ({ name: n.by === id ? '' : nameIn(n.by, g), text: n.text, at: n.at, mine: n.by === id })) }])),
       // Asks to let someone join a meeting you are in, yours to answer: the newcomer as a band and a pick, never a
       // name before the yes, and who they came by.
-      joinAsks: [...joins.values()].filter((j) => joinOpen(j) && j.who !== id && !j.yes.includes(id) && inGroup(j.group).has(id))
-        .map((j) => ({ id: j.id, intent: j.intent, at: j.at, band: people.get(j.who)?.band ?? null, pick: people.get(j.who)?.pick ?? null,
+      joinAsks: b.asks.filter((j) => j.who !== id && !j.yes.includes(id) && inGroup(j.group, b.groups.get(j.group) ?? []).has(id))
+        .map((j) => ({ id: j.id, intent: j.intent, at: j.at, band: seenBand(j.who), pick: people.get(j.who)?.pick ?? null,
           via: people.get(j.via)?.name || '' })),
       // Your own asks to join: how many yes are still to come, or when it did not happen. Never who said what.
       joining: [...joins.values()].filter((j) => j.who === id && joinState(j) !== 'in' && (joinState(j) === 'open' || now() - joinEnd(j) < JOIN_MS))
@@ -1777,6 +2002,7 @@ export function createRoom({
       closed,
       plans: plans.map((x) => ({ ...x })),
       benched: [...benched],
+      taken: [...taken],
       card: card ? { fields: { ...card.fields }, lat: card.lat, lon: card.lon, at: card.at, wrong: { ...card.wrong }, hidden: card.hidden } : null,
       answers: [...answers],
       teams: [...teams.keys()],
@@ -1786,9 +2012,9 @@ export function createRoom({
   }
 
   return {
-    finish, admit, note,
-    unclip,
-    join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
+    others,
+    finish, admit, note, askMove, answerMove, setLook,
+    join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, unblock, knows, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
     /** The opener as staff named it ({ track, at }), or null. */
     opener: () => (opener ? { ...opener } : null),
     /** The notice standing ({ text, at }), or null. */
@@ -1813,7 +2039,7 @@ export function createRoom({
     wave,wavedAtYou, wavesAt, like, unlike, danceBack, block, answer, team,
     /** The cards that have a yes here, in their order (tests/cards.test.js holds them to relay/cards.js). */
     played: () => Object.keys(plays),
-    report, keep, found, partnerIn, heard, nearTick, viewFor, dump,
+    report, keep, found, partnerIn, heard, nearTick, board, viewFor, dump,
     /** How many handles the room holds now (a count for the tests, so the ones of people who left are seen to go). */
     handlesHeld: () => { let n = 0; for (const row of handles.values()) n += row.size; return n; },
     /** For the relay: who is here, so it knows whose view to push. */
@@ -1830,5 +2056,7 @@ export function createRoom({
     /** For the relay: does this venue hold any reports tonight? */
     hasReports: () => reports.length > 0,
     size: () => people.size,
+    /** Whether this person was in the room earlier tonight. */
+    wasHere: (id) => tombs.has(id),
   };
 }

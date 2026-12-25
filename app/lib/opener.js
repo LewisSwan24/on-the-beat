@@ -17,10 +17,11 @@ export const sameTrack = (a, b) => {
  * What the wall says once the opener is named, for this phone: `opener` as the relay sends it ({ track, at } or null),
  * the person's own pick, and the wall's picks. Null until it is named.
  */
-export function openerNews(opener, pick, wall = []) {
+export function openerNews(opener, pick, wall = [], calledToo = null) {
   if (!opener?.track) return null;
   const called = sameTrack(pick, opener.track);
-  const others = wall.filter((w) => sameTrack(w.pick, opener.track)).length;
+  // The relay's own count where it gives one: a phone at a full venue is sent only some of the wall.
+  const others = calledToo ?? wall.filter((w) => sameTrack(w.pick, opener.track)).length;
   const line = called ? 'You called it.' : pick ? 'Not this time.' : '';
   const crowd = called
     ? (others === 0 ? 'nobody else here did.' : others + ' more here did too.')

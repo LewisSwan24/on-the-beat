@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { FINISH, HUE, JOIN, MEET, TALK, hueVars, matchName, spotShort } from '../copy.js';
+import { FINISH, HELP, HUE, JOIN, MEET, PACKED, TALK, hueVars, matchName, spotShort } from '../copy.js';
 import { alsoLine, finishRows } from '../lib/group.js';
 import { reducedMotion } from '../lib/device.js';
 import { scoreText } from '../lib/guess.js';
 import { FOUND_MINE, foundBoth, metCount, metItem } from '../lib/found.js';
 import { PHASES, hhmm, phaseOf, timesOf } from '../lib/phase.js';
 import { tonightKey } from '../lib/store.js';
-import { Back, Cta, Ghost, Icon, More, Pill } from '../ui.jsx';
+import { Back, Cta, Ghost, HelpLine, Icon, More, Pill } from '../ui.jsx';
 import { HoldUp, Talk } from './Talk.jsx';
 
 /** S8 — you both said yes. Now a name, and where to meet. */
@@ -310,6 +310,25 @@ export function Leaving({ offline }) {
         <Icon name="logout" size={40} color="#6E6D77" style={{ marginBottom: 8 }} />
         <span className="h1">Leaving…</span>
         <span className="lede muted">{offline ? 'You’ll be taken out as soon as there’s signal.' : 'Taking you out of the room.'}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The room holds as many as it can: the phone waits at the door and asks again by itself. */
+export function Packed({ help, onHelp, onHelpOver, onTonight, onVenue }) {
+  return (
+    <div className="scr tall">
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }} role="status">
+        <Icon name="groups" size={40} color="var(--song)" style={{ marginBottom: 8 }} />
+        <h1 className="h1">{PACKED.title}</h1>
+        <span className="lede muted">{PACKED.sub}</span>
+        {help ? <HelpLine help={help} onHelp={onHelp} onOver={onHelpOver} /> : null}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBottom: 20 }}>
+        {help ? null : <button type="button" className="ghost" style={{ color: 'var(--stop)' }} onClick={onHelp}>{HELP.row}</button>}
+        <Cta plain onClick={onTonight}>{PACKED.tonight}</Cta>
+        <button type="button" className="ghost" onClick={onVenue}>{PACKED.venue}</button>
       </div>
     </div>
   );

@@ -52,7 +52,7 @@ export function connectStaff({ onOpen, onMessage, onStatus }) {
       try { old.close(); } catch { /* already gone */ }
     }
     onStatus?.('offline');
-    retry = setTimeout(open, backoff);
+    retry = setTimeout(open, backoff * (0.5 + Math.random()));   // each at its own moment, as the phones do (lib/net.js)
     backoff = Math.min(backoff * 2, 5000);
   }
 

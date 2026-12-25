@@ -302,6 +302,7 @@ export function Floor({ watch, more, floor, mine, mineKind, room, saver, onBack,
             </span>
           </button>
         ))}
+        {more}
       </div>
       {onUnclip ? <button type="button" className="ghost" style={{ marginTop: 12 }} onClick={onUnclip}>{UNCLIP.open}</button> : null}
     </div>

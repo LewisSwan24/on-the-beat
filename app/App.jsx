@@ -11,7 +11,7 @@ import { matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './li
 import { connect } from './lib/net.js';
 import { openerArrived, openerNews } from './lib/opener.js';
 import { noticeArrived, showWith, timesArrived } from './lib/venue.js';
-import { nightProgress, phaseLine, phaseOf } from './lib/phase.js';
+import { TIME_NAMES, nightProgress, phaseLine, phaseOf } from './lib/phase.js';
 import { keptWithout, passOn, withoutBlocked, withoutPassed } from './lib/passed.js';
 import { refusalWords } from './lib/refusals.js';
 import { roomOf } from './lib/typed.js';
@@ -31,13 +31,13 @@ import { Quiz, Teams } from './screens/Guess.jsx';
 import { PHOTO_MAX } from './lib/pose.js';
 import { Camera, Floor } from './screens/Dance.jsx';
 import { Finish, Leaving, Match, Mate, Quiet, Thanks, Tonight } from './screens/Met.jsx';
-import { Cta, Sheet } from './ui.jsx';
+import { Cta, Others, Sheet } from './ui.jsx';
 import { talkFor, wroteToMe } from './lib/talk.js';
 import { firstScreen } from './lib/onboard.js';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
-import { DEFAULT_TIMES } from './lib/phase.js';
 
+const SHOWS_AGAIN_MS = 5000;   // the venue list is asked for again this long after it failed
 const ONBOARDING = new Set(['splash', 'promises', 'venue', 'name']);
 const EMPTY = { me: null, near: [], wall: [], floor: [], teams: [], quiz: null, matches: [] };
 
@@ -64,8 +64,7 @@ function ContactForm({ initial, onSave }) {
   );
 }
 
-const TIMES = Object.keys(DEFAULT_TIMES);
-const TIME_NAMES = { doors: 'Doors', support: 'Support', break: 'Break', headline: 'Headline', end: 'End' };
+const TIMES = Object.keys(TIME_NAMES);
 
 /** A made room's empty fields, to fill (venue cards spec §2.3). Only what is empty is asked; the first to say it has it. */
 function CardForm({ show, onSave }) {
@@ -279,10 +278,20 @@ export default function App() {
   useEffect(() => {
     if (!onVenue && shows) return undefined;
     let off = false;
-    fetch('/api/shows').then((r) => r.json()).then((list) => {
-      if (!off) setShows(list.map((x) => ({ ...x, room: x.id })));
-    }).catch(() => { if (!off) setShows((was) => was || []); });
-    return () => { off = true; };
+    let later;
+    // Asked again until it comes: the signal at a door is often gone for a minute.
+    const ask = () => fetch('/api/shows', { signal: AbortSignal.timeout?.(8000) }).then((r) => { if (!r.ok) throw new Error('status ' + r.status); return r.json(); }).then((list) => {
+      if (off) return;
+      setShows(list.map((x) => ({ ...x, room: x.id })));
+      setShowsLost(false);
+    }).catch(() => {
+      if (off) return;
+      setShows((was) => was || []);
+      setShowsLost(true);
+      later = setTimeout(ask, SHOWS_AGAIN_MS);
+    });
+    ask();
+    return () => { off = true; clearTimeout(later); };
   }, [onVenue]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const find = useCallback(async () => {
@@ -378,6 +387,7 @@ export default function App() {
   // What the relay answers that is not a view. Read through a ref, so the one
   // long-lived connection always acts on this render's state.
   const onRelay = useRef(null);
+  const olderSaid = useRef('');   // the newer build this page has said there is
   onRelay.current = (m) => {
     const refusal = refusalWords(m);
     if (refusal) say(refusal);
@@ -493,7 +503,8 @@ export default function App() {
     if (step.say) say(step.say);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.opener?.track, view.opener?.at, !!view.me, night?.me]);
-  const opener = openerNews(view.opener, night?.state?.openerPick ?? pick, view.wall);
+  const opener = openerNews(view.opener, night?.state?.openerPick ?? pick, view.wall, view.calledToo);
+  const more = (list, shown) => <Others shown={shown} of={view.counts?.[list] ?? 0} onOthers={() => net.current?.send({ t: 'others', list })} />;
 
   // What the venue's staff tell everyone: a notice, told once and kept on Tonight, and the times when they move them.
   useEffect(() => {
@@ -1398,8 +1409,8 @@ export default function App() {
       break;
     case 'beacon':
       body = paired
-        ? <WristBeacon count={view.near.length} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />
-        : <Beacon count={view.near.length} dim={dim} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />;
+        ? <WristBeacon count={view.counts?.near ?? view.near.length} until={view.me?.until} onShowFor={showFor} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />
+        : <Beacon count={view.counts?.near ?? view.near.length} dim={dim} until={view.me?.until} onShowFor={showFor} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />;
       break;
     case 'near':
       body = <Near near={steady(nearOrder.current, view.near)} offline={status === 'offline'} onBack={back}
@@ -1422,7 +1433,7 @@ export default function App() {
         backTo={backTo} onBack={back} onSend={sendClip} onKeep={keepClip}
         onNotThis={() => { setBackTo(null); go('floor', { replace: true }); }} />;
       break;
-    case 'floor': body = <Floor floor={view.floor} mine={view.me?.clip} mineKind={view.me?.clipKind} room={room} onBack={back} onTile={tileSheet} onUnclip={view.me?.clip || view.me?.sentBack ? unclipSheet : null} />; break;
+    case 'floor': body = <Floor watch={watchFor('dance')} more={more('floor', view.floor.length)} floor={view.floor} mine={view.me?.clip} mineKind={view.me?.clipKind} room={room} saver={s.looks.saver} onBack={back} onTile={tileSheet} onUnclip={view.me?.clip || view.me?.backs ? unclipSheet : null} />; break;
     case 'quiz':
       body = <Quiz quiz={view.quiz} offline={status === 'offline'} onBack={back}
         onAnswer={(q, choice) => net.current?.send({ t: 'answer', q, choice })} onTeams={() => go('teams')} />;
