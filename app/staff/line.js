@@ -6,16 +6,24 @@
 const PING_EVERY = 2000;
 const DEAF_MS = 6000;
 
-export function connectStaff({ onOpen, onMessage, onStatus }) {
+// Never said to be lost: a sign-in is said again by itself, and the rest changes nothing for anybody.
+const QUIETLY = ['ping', 'staff', 'push', 'signout', 'tryAlert'];
+
+export function connectStaff({ onOpen, onMessage, onStatus, onUnsure }) {
   let ws = null;
   let heard = 0;
   let closed = false;
   let retry = null;
   let backoff = 500;
+  // What was sent on this socket and may not have arrived: no answer yet to a ping that went after it.
+  let sent = [];
+  let pings = 0, pongs = 0;
   const isOpen = () => ws && ws.readyState === 1;
   const send = (m) => {
     if (!isOpen()) return false;
     ws.send(JSON.stringify(m));
+    if (m.t === 'ping') pings += 1;
+    else if (!QUIETLY.includes(m.t)) sent.push({ m, after: pings });
     return true;
   };
 
@@ -24,6 +32,9 @@ export function connectStaff({ onOpen, onMessage, onStatus }) {
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
     const sock = new WebSocket(proto + location.host + '/api/ws');
     ws = sock;
+    sent = [];
+    pings = 0;
+    pongs = 0;
     onStatus?.('connecting');
     sock.onopen = () => {
       if (ws !== sock) return;
@@ -37,7 +48,9 @@ export function connectStaff({ onOpen, onMessage, onStatus }) {
       heard = Date.now();
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.t !== 'pong') onMessage?.(m);
+      if (m.t !== 'pong') { onMessage?.(m); return; }
+      pongs += 1;
+      sent = sent.filter((x) => pongs <= x.after);
     };
     sock.onclose = () => { if (ws === sock) again(); };
     sock.onerror = () => {};
@@ -51,6 +64,9 @@ export function connectStaff({ onOpen, onMessage, onStatus }) {
       old.onopen = old.onmessage = old.onclose = old.onerror = null;
       try { old.close(); } catch { /* already gone */ }
     }
+    // Said rather than sent again: by the time it is back, somebody else on the team may have done it.
+    if (sent.length) onUnsure?.(sent.map((x) => x.m));
+    sent = [];
     onStatus?.('offline');
     retry = setTimeout(open, backoff * (0.5 + Math.random()));   // each at its own moment, as the phones do (lib/net.js)
     backoff = Math.min(backoff * 2, 5000);

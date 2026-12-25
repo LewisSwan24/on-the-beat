@@ -4,10 +4,12 @@
 // (docs/superpowers/specs/2026-09-29-staff-push-design.md §1). It shares nothing with the app: all it keeps is
 // tonight's sign-in, in this tab, or on this device once its notifications are on.
 
+import { DrillPanel } from './DrillPanel.jsx';
+import { LogPanel } from './LogPanel.jsx';
 import { ASK_REPLIES, REPLY_MAX, TEAM_REPLIES, isAsk, isReadyReply } from '../../relay/report-kinds.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectStaff } from './line.js';
-import { REFUSED, callOf, calledOff, freshIds, isRepeated, kindLine, openCards, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
+import { REFUSED, byArea, callOf, calledOff, freshIds, isRepeated, isUrgent, leftOut, kindLine, openCards, shownBy, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
 import { NOTICE_TAG, NOTIFY_WORDS, fromB64u, sameKey, startState } from './notify.js';
 import { LANGS, langTag, setLang } from '../i18n/index.js';
 import { holdScreen } from '../lib/device.js';
@@ -46,6 +48,11 @@ const keepStaffLang = (id) => { try { storage('localStorage')?.setItem(STAFF_LAN
 
 /** What this device's person goes by on the team, kept on the device until its sign-in ends. */
 const STAFF_NAME = 'otb:staff-name';
+const LOST_AFTER_MS = 5000;    // a line that comes back sooner is not worth a word
+const LOST_CHIME_MS = 20_000;
+const URGENT_ONLY = 'otb:staff-urgent';   // this device sounds and notifies for urgent reports only
+const urgentOnly = () => { try { return storage('localStorage')?.getItem(URGENT_ONLY) === '1'; } catch { return false; } };
+const keepUrgentOnly = (on) => { try { if (on) storage('localStorage')?.setItem(URGENT_ONLY, '1'); else storage('localStorage')?.removeItem(URGENT_ONLY); } catch { /* for this page only */ } };
 const staffName = () => { try { return storage('localStorage')?.getItem(STAFF_NAME) ?? ''; } catch { return ''; } };
 const keepStaffName = (n) => { try { if (n) storage('localStorage')?.setItem(STAFF_NAME, n); else storage('localStorage')?.removeItem(STAFF_NAME); } catch { /* for this page only */ } };
 
@@ -257,6 +264,40 @@ function InfoPanel({ info, onSave }) {
 /** A count as the relay gives it: a number, or "under 5" where a number would point at people. */
 const countOf = (c) => (c?.few ? 'under 5' : String(c?.n ?? 0));
 
+/** The team's own board: lines for whoever is on next, tied to no report. No phone is ever sent one. */
+function BoardPanel({ board, name, onName, onAdd, onDrop }) {
+  const [v, setV] = useState('');
+  const [who, setWho] = useState(name);
+  useEffect(() => setWho(name), [name]);
+  const add = (e) => {
+    e.preventDefault();
+    if (!v.trim()) return;
+    if (who.trim() !== name) onName(who.trim());
+    if (onAdd(v.trim(), who.trim()) !== false) setV('');   // not sent: the words stay to be sent again
+  };
+  return (
+    <section className="staff-opener staff-board" aria-label="Team board">
+      <div className="label">Team board</div>
+      <p className="small">For the rest of the team, and whoever is on next. Guests never see it, and it goes with the night.</p>
+      {board.length ? (
+        <ul>
+          {[...board].reverse().map((x) => (
+            <li key={x.id} className="staff-line">
+              <span className="body"><span className="staff-time">{timeOf(x.at)}</span> {x.by ? <strong translate="no">{x.by + ': '}</strong> : null}<span translate="no">{x.text}</span></span>
+              <button type="button" className="btn-s" aria-label={'Take off the board: ' + x.text} onClick={() => onDrop(x.id)}>DONE</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form className="staff-line" onSubmit={add}>
+        <input className="staff-input staff-at" value={who} onChange={(e) => setWho(e.target.value.slice(0, 16))} placeholder="your name on the team" aria-label="Your name on the team" autoComplete="off" />
+        <input className="staff-input staff-team-note" value={v} onChange={(e) => setV(e.target.value.slice(0, 140))} placeholder="Tell the team" aria-label="A line for the team board" autoComplete="off" />
+        <button type="submit" className="btn-s" disabled={!v.trim()}>PUT IT UP</button>
+      </form>
+    </section>
+  );
+}
+
 function SeatedPanel({ on, onSet }) {
   return (
     <section className="staff-opener" aria-label="Seated show">
@@ -297,6 +338,93 @@ function PlacesPanel({ places, onSet, onFind }) {
           </div>
         );
       })}
+    </section>
+  );
+}
+
+/** A quiet set: no phone buzzes and every wristband is dim, steady and silent, until it runs out or staff end it. */
+function QuietPanel({ till, next, onSet, onPlan }) {
+  const [at, setAt] = useState('');
+  const [mins, setMins] = useState(30);
+  return (
+    <section className="staff-opener" aria-label="Quiet set">
+      <div className="label">Quiet set</div>
+      <p className="small">For a seated or acoustic set: phones stop buzzing, and wristbands go dim and silent. Help still gets through.</p>
+      <div className="staff-line">
+        {till ? (
+          <>
+            <span className="body">Quiet until {timeOf(till)}.</span>
+            <button type="button" className="btn-s" onClick={() => onSet(0)}>END IT NOW</button>
+          </>
+        ) : [30, 60, 90].map((n) => <button key={n} type="button" className="btn-s" onClick={() => onSet(n)}>{n + ' MIN'}</button>)}
+      </div>
+      {next ? (
+        <div className="staff-line">
+          <span className="body">Planned for {timeOf(next.at)}, {next.mins} minutes.</span>
+          <button type="button" className="btn-s" onClick={() => onPlan(0, 0)}>DROP IT</button>
+        </div>
+      ) : (
+        <form className="staff-line" onSubmit={(e) => { e.preventDefault(); if (at && onPlan(mins, nextAt(at)) !== false) setAt(''); }}>
+          <span className="small">Or start it later:</span>
+          <input className="staff-input staff-at tnum" type="time" value={at} onChange={(e) => setAt(e.target.value)} aria-label="When the quiet set starts" />
+          <select className="staff-input staff-at" value={mins} onChange={(e) => setMins(Number(e.target.value))} aria-label="How long the quiet set lasts">
+            {[30, 60, 90].map((n) => <option key={n} value={n}>{n + ' MIN'}</option>)}
+          </select>
+          <button type="submit" className="btn-s" disabled={!at}>PLAN IT</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+/** How many devices are signed in here tonight, and a way to sign the others out: a phone left on a bar, a shift gone home. */
+function DevicesLine({ n, onOthers }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <div className="staff-line staff-note">
+      <span className="small">{'Devices signed in here tonight: ' + n + '.'}</span>
+      {sure ? (
+        <>
+          <span className="small staff-error" role="status">Everyone else needs the passcode again, and gets no alerts until then.</span>
+          <button type="button" className="btn-s" onClick={() => { setSure(false); onOthers(); }}>SIGN THEM OUT</button>
+          <button type="button" className="btn-s" onClick={() => setSure(false)}>CANCEL</button>
+        </>
+      ) : <button type="button" className="btn-s" onClick={() => setSure(true)}>SIGN OUT THE OTHERS</button>}
+    </div>
+  );
+}
+
+const READY = {
+  notify: 'This device shows notifications when it is asleep.',
+  alert: 'The alert has been tried tonight.',
+  times: 'The show’s five times are in.',
+  info: 'Good to know: water, toilets, first aid and the rest are written.',
+  easy: 'At least one meeting spot is marked step-free.',
+  markers: 'Every area marker is heard clearly.',
+};
+
+/** BEFORE DOORS (ready.js): open until it is all done or somebody closes it, and there to open again. */
+function ReadyPanel({ list, onGo }) {
+  const done = list.filter((x) => x.done).length;
+  const [open, setOpen] = useState(done < list.length);
+  return (
+    <section className="staff-opener" aria-label="Before doors">
+      <div className="staff-line" style={{ justifyContent: 'space-between' }}>
+        <span className="label">Before doors</span>
+        <span className="staff-line"><span className="small tnum">{done}/{list.length}</span>
+          <button type="button" className="btn-s" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'HIDE' : 'SHOW'}</button></span>
+      </div>
+      {open ? (
+        <ul className="staff-ready">
+          {list.map((x) => (
+            <li key={x.id} className={x.done ? 'done' : undefined}>
+              <span className="tick" role="img" aria-label={x.done ? 'done' : 'not yet'}>{x.done ? '✓' : ''}</span>
+              <span className="small"><span>{READY[x.id]}</span>{x.of && !x.done ? <span className="tnum" translate="no"> {x.n}/{x.of}</span> : null}</span>
+              {x.tab && !x.done ? <button type="button" className="btn-s" onClick={() => onGo(x.tab)}>GO</button> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }
@@ -422,6 +550,9 @@ function ReplyBox({ report, onSend }) {
   );
 }
 
+/** The staff page's three parts. Someone asking for help stands above them all, whichever is open. */
+const TABS = [['reports', 'REPORTS'], ['show', 'THE SHOW'], ['room', 'THE ROOM']];
+
 
 /**
  * Tonight's times, moved: every phone's phase bar and countdowns follow. A row's −5 and +5 move it and everything after
@@ -534,6 +665,7 @@ export default function Staff() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('connecting');
+  const [lost, setLost] = useState(0);   // since when this page has not reached the relay, once that is worth saying
   const [reports, setReports] = useState(null);
   const [opener, setOpener] = useState(undefined);   // FIRST SONG?'s answer as the relay holds it: undefined until told
   const [notice, setNotice] = useState(undefined);   // the notice standing, as the relay holds it: undefined until told
@@ -544,11 +676,31 @@ export default function Staff() {
   const [plans, setPlans] = useState(undefined);     // notices waiting for their time: undefined until told
   const [planFull, setPlanFull] = useState(false);   // the relay did not keep the last one
   const [pulse, setPulse] = useState(null);
+  const [tab, setTab] = useState('reports');
+  // Arrow keys go along the tabs, as they do in any row of them.
+  const turnTab = (e) => {
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = TABS[(TABS.findIndex(([id]) => id === tab) + by + TABS.length) % TABS.length][0];
+    setTab(next);
+    document.getElementById('tabof-' + next)?.focus();
+  };
+  const toDo = (reports ?? []).filter((r) => !r.help && !r.handledAt).length;
+  const [showing, setShowing] = useState('all');   // which reports the list shows
+  const [board, setBoard] = useState(undefined);
   const [places, setPlaces] = useState(undefined);
+  const [quietNext, setQuietNext] = useState(null);
   const [awake, setAwake] = useState(false);   // this screen kept on, for a tablet at the desk
   useEffect(() => (awake ? holdScreen() : undefined), [awake]);
+  const [written, setWritten] = useState(null);   // the questions staff wrote; null where the show has its own
+  const [devices, setDevices] = useState(0);   // how many are signed in here tonight
+  const [tried, setTried] = useState(null);   // the last test alert: { at, devices }
   const [teamName, setTeamName] = useState(staffName);
   const nameMe = (n) => { keepStaffName(n); setTeamName(n); };
+  const [onlyUrgent, setOnlyUrgent] = useState(urgentOnly);
+  const only = useRef(onlyUrgent);
+  only.current = onlyUrgent;
   const [flash, setFlash] = useState(0);
   const [hearing, setHearing] = useState(false);
   const [notify, setNotify] = useState(() => startState({
@@ -575,7 +727,7 @@ export default function Staff() {
   // On screen, the list is in front of them: this device's report notifications go.
   const clearNotices = useCallback(() => {
     if (document.visibilityState !== 'visible') return;
-    regRef.current?.getNotifications({ tag: NOTICE_TAG }).then((all) => all.forEach((n) => n.close())).catch(() => {});
+    for (const tag of [NOTICE_TAG, NOTICE_TAG + '-test']) regRef.current?.getNotifications({ tag }).then((all) => all.forEach((n) => n.close())).catch(() => {});
   }, []);
 
   const onMessage = useCallback((m) => {
@@ -629,6 +781,7 @@ export default function Staff() {
       setPlanFull(false);
       return;
     }
+    if (m.t === 'devices') { setDevices(Number.isInteger(m.devices) ? m.devices : 0); return; }
     if (m.t === 'places') { setPlaces(Array.isArray(m.places?.all) ? m.places : undefined); return; }
     if (m.t === 'plan') { setPlanFull(m.ok === false); return; }
     if (m.t === 'pulse') { setPulse(m.pulse && typeof m.pulse === 'object' ? m.pulse : null); return; }
@@ -645,10 +798,20 @@ export default function Staff() {
       clearNotices();
       if (fresh.length) {
         setFlash((n) => n + 1);
-        if (audio.current?.state === 'running') chime(audio.current);
+        const heard = !only.current || m.reports.some((r) => fresh.includes(r.id) && isUrgent(r));
+        if (heard && audio.current?.state === 'running') chime(audio.current);
       }
     }
   }, [clearNotices]);
+
+  useEffect(() => {
+    if (status === 'live') { setLost(0); return undefined; }
+    const at = Date.now();
+    const t = setTimeout(() => setLost((was) => was || at), LOST_AFTER_MS);
+    // A tablet nobody is looking at says it once by sound too, since it would sound for nothing else now.
+    const loud = setTimeout(() => { if (sessionRef.current && audio.current?.state === 'running') chime(audio.current); }, LOST_CHIME_MS);
+    return () => { clearTimeout(t); clearTimeout(loud); };
+  }, [status === 'live']);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const l = connectStaff({
@@ -662,7 +825,8 @@ export default function Staff() {
         if (s !== 'live') setPending(false);
       },
     });
-    line.current = l;
+    // A tap that cannot be sent says so at once: staff must not take it as done.
+    line.current = { ...l, send: (m) => { const ok = l.send(m); if (!ok) setLost((at) => at || Date.now()); return ok; } };
     return () => l.close();
   }, [onMessage]);
 
@@ -672,13 +836,21 @@ export default function Staff() {
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
-        audio.current ??= new Ctx();
+        if (!audio.current) {
+          audio.current = new Ctx();
+          // A call, or a locked screen, can take the sound away again: said, and the next tap brings it back.
+          audio.current.onstatechange = () => setHearing(audio.current.state === 'running');
+        }
         audio.current.resume().then(() => setHearing(audio.current.state === 'running')).catch(() => {});
       } catch { /* no sound here */ }
     };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    // Back on screen, some browsers let it go on with no tap.
+    const back = () => { if (document.visibilityState === 'visible' && audio.current && audio.current.state !== 'running') audio.current.resume().catch(() => {}); };
+    document.addEventListener('visibilitychange', back);
     return () => {
+      document.removeEventListener('visibilitychange', back);
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
@@ -697,9 +869,16 @@ export default function Staff() {
     return () => document.removeEventListener('visibilitychange', clearNotices);
   }, [clearNotices]);
 
+  const flipUrgent = (on) => {
+    keepUrgentOnly(on);
+    setOnlyUrgent(on);
+    only.current = on;
+    if (notify === 'on') reg?.pushManager.getSubscription().then((sub) => { if (sub) offer(sub); }).catch(() => {});
+  };
+
   /** Hands this device's subscription to the relay; its answer says whether they are on. */
   const offer = useCallback((sub) => {
-    if (line.current?.send({ t: 'push', sub: sub.toJSON() })) setNotify((n) => (n === 'on' ? n : 'asking'));
+    if (line.current?.send({ t: 'push', sub: sub.toJSON(), ...(only.current ? { urgent: true } : {}) })) setNotify((n) => (n === 'on' ? n : 'asking'));
   }, []);
 
   // Every sign-in turns notifications on by itself where they were on before: the browser's subscription, made
@@ -775,11 +954,22 @@ export default function Staff() {
             </div>
           </div>
           <span className="staff-line">{langs}<button type="button" className="btn-s" onClick={signOut}>SIGN OUT</button></span>
+          {lost ? (
+            <div className="staff-lost" role="alert">
+              <strong>{'Not connected since ' + timeOf(lost) + '.'}</strong> <span>New reports are not shown here, and nothing you tap is sent. Check this device’s signal, and use another one meanwhile.</span>
+            </div>
+          ) : null}
         </header>
         {notify === 'off' ? (
           <button type="button" className="btn-s staff-notify" onClick={notifyThis} disabled={!reg || !pushKey}>{NOTIFY_WORDS.off}</button>
         ) : <p className="staff-note small">{NOTIFY_WORDS[notify]}</p>}
-        {!hearing ? <p className="staff-note small">Tap anywhere to hear new reports.</p> : null}
+        <label className="staff-line staff-note"><input type="checkbox" checked={onlyUrgent} onChange={(e) => flipUrgent(e.target.checked)} /><span className="small">Sound and notify this device for urgent reports only. If every device here says so, they are all still notified of every report.</span></label>
+        {!hearing ? <p className={'staff-note small' + (audio.current ? ' staff-error' : '')} role="status">{audio.current ? 'This device has stopped sounding. Tap anywhere to hear new reports again.' : 'Tap anywhere to hear new reports.'}</p> : null}
+        <div className="staff-line staff-note">
+          <button type="button" className="btn-s" onClick={() => line.current?.send({ t: 'tryAlert' })}>TRY THE ALERT</button>
+          <span className="small" role="status">{tried ? <><span>Sent at {timeOf(tried.at)} to every staff page open here.</span> <span>Devices with notifications on: {tried.devices}.</span></>
+            : 'Before doors: every staff device here should flash, sound and show a notification.'}</span>
+        </div>
         {reports ? calledOff(reports).map((r) => (
           <div key={'ok-' + r.id} className="staff-report" role="status">
             <div className="staff-line"><span className="staff-time">{timeOf(r.okAt)}</span><span className="h2">They say they are OK now</span></div>
@@ -880,33 +1070,42 @@ export default function Staff() {
           </article>
         )) : null}
         </div>
+        <div className="staff-tab" role="tabpanel" id="tab-show" aria-labelledby="tabof-show" hidden={tab !== 'show'}>
+        {paused !== undefined ? <PausePanel paused={paused} onSet={(on) => line.current?.send({ t: 'pause', on })} /> : null}
         {notice !== undefined ? (
-          <NoticePanel notice={notice} wait={noticeWait}
-            onSend={(text) => { setNoticeWait(0); line.current?.send({ t: 'notice', text }); }} />
+          <NoticePanel notice={notice} read={loudRead} wait={noticeWait}
+            onSend={(text, zh, loud) => { setNoticeWait(0); line.current?.send({ t: 'notice', text, ...(zh ? { zh } : {}), ...(loud ? { loud: true } : {}) }); }} />
+        ) : null}
+        {plans !== undefined ? (
+          <PlansPanel plans={plans} full={planFull}
+            onPlan={(text, at, zh) => line.current?.send({ t: 'plan', text, at, ...(zh ? { zh } : {}) })} onDrop={(id) => line.current?.send({ t: 'plan', drop: id })} />
         ) : null}
         {times !== undefined ? (
           <TimesPanel times={times} listed={shows.find((x) => x.id === session.venue)}
             onSet={(next) => line.current?.send({ t: 'times', times: next })} />
         ) : null}
-        {closed !== undefined ? (
-          <CardsPanel closed={closed} quiz={quiz} onSet={(cards) => line.current?.send({ t: 'closed', cards })} />
-        ) : null}
         {opener !== undefined ? (
           <OpenerPanel opener={opener} setlist={shows.find((x) => x.id === session.venue)?.setlist}
             onName={(track) => line.current?.send({ t: 'opener', track })} />
         ) : null}
-        {reports && !reports.length ? <p className="staff-note small">No reports tonight.</p> : null}
-        {reports ? ordered(reports).map((r) => (
-          <article key={r.id} className={'staff-report' + (r.handledAt ? ' done' : '')}>
-            <div className="staff-line">
-              <span className="staff-time">{timeOf(r.at)}</span>
-              <span className="body">{whoLine(r)}</span>
-            </div>
-            <div className="small">{whereLine(r)}</div>
-            {r.why ? <p className="staff-why body">{r.why}</p> : null}
-            <button type="button" className="btn-s" onClick={() => mark(r)}>{r.handledAt ? 'REOPEN' : 'HANDLED'}</button>
-          </article>
-        )) : null}
+        {written ? <QuizPanel key={session.venue} venue={session.venue} kept={written} onSet={(list) => line.current?.send({ t: 'written', list })} /> : null}
+        </div>
+        <div className="staff-tab" role="tabpanel" id="tab-room" aria-labelledby="tabof-room" hidden={tab !== 'room'}>
+        {pulse ? <PulsePanel pulse={pulse} /> : null}
+        {quietTill !== undefined ? <QuietPanel till={quietTill} next={quietNext} onSet={(mins) => line.current?.send({ t: 'quietSet', mins })}
+          onPlan={(mins, at) => line.current?.send({ t: 'quietSet', mins, at })} /> : null}
+        {seated !== undefined ? <SeatedPanel on={seated} onSet={(on) => line.current?.send({ t: 'seated', on })} /> : null}
+        {closed !== undefined ? (
+          <CardsPanel closed={closed} quiz={quiz} plans={cardPlans} onSet={(cards) => line.current?.send({ t: 'closed', cards })}
+            onPlan={(cards, at) => line.current?.send({ t: 'cardPlan', cards, at })} onDrop={(at) => line.current?.send({ t: 'cardPlan', drop: true, at })} />
+        ) : null}
+        {places ? <PlacesPanel places={places} onSet={(shut, easy, quieter, staffed) => line.current?.send({ t: 'places', shut, easy, quieter, staffed })} onFind={(spot, text) => line.current?.send({ t: 'find', spot, text })} /> : null}
+        {waits ? <WaitsPanel waits={waits} onSet={(place, level) => line.current?.send({ t: 'wait', place, level })} /> : null}
+        {handed ? <HandedPanel handed={handed} onAdd={(text) => line.current?.send({ t: 'handed', text })} onDrop={(id) => line.current?.send({ t: 'handed', drop: id })} /> : null}
+        {info !== undefined ? <InfoPanel info={info} onSave={(topic, text) => line.current?.send({ t: 'info', topic, text })} /> : null}
+        {wristbands ? <BackPanel wristbands={wristbands} onAsk={(where) => line.current?.send({ t: 'bandsBack', where })} /> : null}
+        <LogPanel log={log} timeOf={timeOf} />
+        </div>
       </main>
     );
   }

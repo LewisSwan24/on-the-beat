@@ -10,8 +10,12 @@ self.addEventListener('install', () => { self.skipWaiting(); });
 function noticeOf(data) {
   const venue = data && typeof data.venue === 'string' ? data.venue.slice(0, 80) : '';
   const open = data && Number.isInteger(data.open) && data.open > 0 ? data.open : 0;
+  if (data && data.test === true) return { title: venue ? 'Test alert · ' + venue : 'Test alert', body: 'This device is ready for tonight.' };
   if (data && Number.isInteger(data.help) && data.help > 0) {
     return { title: venue ? 'Someone needs help · ' + venue : 'Someone needs help', body: 'Tap to see where they are' };
+  }
+  if (data && data.urgent === true) {
+    return { title: venue ? 'A report that cannot wait · ' + venue : 'A report that cannot wait', body: 'Tap to see it' };
   }
   return {
     title: venue ? 'New report · ' + venue : 'New report',
@@ -27,8 +31,9 @@ self.addEventListener('push', (e) => {
     data = null;
   }
   const { title, body } = noticeOf(data);
-  // Safari takes the permission back from a site whose push shows nothing: every push shows one.
-  e.waitUntil(self.registration.showNotification(title, { body, tag: TAG, renotify: true, icon: '/icon-192.png', data: { url: '/staff' } }));
+  // Safari takes the permission back from a site whose push shows nothing: every push shows one. A test stands beside a real one,
+  // never in its place.
+  e.waitUntil(self.registration.showNotification(title, { body, tag: data?.test === true ? TAG + '-test' : TAG, renotify: true, icon: '/icon-192.png', data: { url: '/staff' } }));
 });
 
 self.addEventListener('notificationclick', (e) => {

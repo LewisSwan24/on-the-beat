@@ -46,7 +46,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { cleanCode, meetingOpen, newCode, trackKey } from './band.js';
 import { INTENTS } from './cards.js';
-import { kindOf, REPLY_MAX } from './report-kinds.js';
+import { kindOf, REPLY_MAX, REPORT_KINDS } from './report-kinds.js';
 import { pronounOf, tonguesOf, waysOf } from './ways.js';
 import { dealOf, quizHash } from './quiz.js';
 
@@ -298,6 +298,7 @@ export function createRoom({
   let card = null;
   // The cards the venue's staff closed for tonight, and when: { cards, at }, or null while every card is open.
   let closed = null;
+  let quietNext = null;   // one planned for later tonight: { at, mins }
   // Where people meet, as staff keep it tonight: { shut: [spots], easy: [step-free ones], at }, or null.
   let places = null;
   // A seated night, as staff said it: when, or 0. New meetings are then for the break or the end, not the middle of a song.
@@ -317,6 +318,11 @@ export function createRoom({
   const stepFree = new Set();  // who asked for step-free spots only: said by their phone each time it joins, never written down
   // Notices staff wrote for later tonight, soonest first: { id, text, at }, at the time each goes out.
   let plans = [];
+  // The team's own board, for whoever is on next: { id, by, text, at }, newest last. No phone is ever sent it.
+  let teamLines = [];
+  let cardPlans = [];             // [{ cards, at }]: what the team closes later tonight
+  let teamLog = [];               // what the team changed tonight: { id, at, kind, text? }, for its own page alone
+  let nextLine = 1;
   let nextPlan = 1;
   // People the venue's staff took off the app for tonight, and when. Outlives leave(), as blocks do.
   const benched = new Map();
@@ -384,6 +390,7 @@ export function createRoom({
       .map((x) => ({ text: clip(x.text, NOTICE_MAX), ...(typeof x.zh === 'string' && x.zh ? { zh: clip(x.zh, NOTICE_MAX) } : {}), at: x.at }));
     const t = timesOf(restore.times);
     if (t && Number.isFinite(restore.times.at)) times = { ...t, at: restore.times.at };
+    if (Number.isFinite(restore.quietNext?.at) && QUIET_MINS.includes(restore.quietNext.mins)) quietNext = { at: restore.quietNext.at, mins: restore.quietNext.mins };
     if (Number.isFinite(restore.seatedAt)) seatedAt = restore.seatedAt;
     // Nor closed cards. A card the file names that this build does not have is not closed here.
     const c = restore.closed;
@@ -396,6 +403,9 @@ export function createRoom({
     }
     // Nor, from before these, notices for later and people taken off the app.
     plans = (Array.isArray(restore.plans) ? restore.plans : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at));
+    teamLog = (Array.isArray(restore.teamLog) ? restore.teamLog : []).filter((x) => x && Number.isInteger(x.id) && typeof x.kind === 'string' && Number.isFinite(x.at)).slice(-LOG_MAX);
+    teamLines = (Array.isArray(restore.teamBoard) ? restore.teamBoard : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at)).slice(-BOARD_MAX);
+    nextLine = teamLines.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) + 1 || n), 1);
     nextPlan = plans.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) + 1 || n), 1);
     for (const [k, n] of Array.isArray(restore.taken) ? restore.taken : []) if (Number.isFinite(n)) taken.set(k, n);
     for (const [a, b] of Array.isArray(restore.duos) ? restore.duos : []) if (typeof a === 'string' && typeof b === 'string') duos.set(a, b);
@@ -1009,6 +1019,22 @@ export function createRoom({
     return true;
   }
 
+  /** Staff plan a quiet set for later tonight, one at a time, or drop it with 0. True when that changed something. */
+  function planQuiet(mins, at) {
+    if (mins === 0) { const had = !!quietNext; quietNext = null; return had; }
+    if (!QUIET_MINS.includes(mins) || !Number.isFinite(at) || at <= now() || at > now() + PLAN_AHEAD_MS) return false;
+    quietNext = { at, mins };
+    return true;
+  }
+  /** Starts the planned one at its time: for what is left of it, if the relay was away as it came. True when it began. */
+  function quietDue() {
+    if (!quietNext || quietNext.at > now()) return false;
+    const till = quietNext.at + quietNext.mins * 60_000;
+    quietNext = null;
+    if (till <= now()) return true;
+    quietTill = Math.max(quietTill, till);
+    return true;
+  }
   /** The night ends: what staff said for it (the opener, a notice, moved times, closed cards) goes if `isOld(when it was said)`. */
   function letGo(isOld) {
     let gone = false;
@@ -1022,6 +1048,9 @@ export function createRoom({
     for (const [id, at] of [...benched]) if (isOld(at)) { benched.delete(id); gone = true; }
     if (closed && isOld(closed.at)) { closed = null; gone = true; }
     if (places && isOld(places.at)) { places = null; gone = true; }
+    if (quietNext && isOld(quietNext.at)) { quietNext = null; gone = true; }
+    if (teamLog.some((x) => isOld(x.at))) { teamLog = teamLog.filter((x) => !isOld(x.at)); gone = true; }
+    if (teamLines.some((x) => isOld(x.at))) { teamLines = teamLines.filter((x) => !isOld(x.at)); gone = true; }
     if (seatedAt && isOld(seatedAt)) { seatedAt = 0; gone = true; }
     if (card && isOld(card.at)) { card = null; gone = true; }
     return gone;
@@ -1578,6 +1607,18 @@ export function createRoom({
   /** Whether somebody stands behind a handle or a meeting's id tonight, for a report about them. */
   const knows = (viewer, h) => !!(resolveTonight(viewer, h) ?? matchOther(viewer, h) ?? endedOther(viewer, h));
 
+  /**
+   * The reports that cannot wait and that the team has not taken on or dealt with: an ask for help, one of the urgent kinds,
+   * or one about somebody whom more than one person has reported tonight, while they are still on the app
+   * (app/staff/list.js isUrgent).
+   */
+  function pressing() {
+    const by = new Map();
+    for (const r of reports) if (r.about) by.set(r.about, (by.get(r.about) ?? new Set()).add(r.from));
+    return reports.filter((r) => !r.handledAt && !r.takenBy && (r.help || REPORT_KINDS[r.kind]?.urgent || (by.get(r.about)?.size > 1 && !benched.has(r.about))));
+  }
+  const urgentWaits = () => pressing().some((r) => !r.comingAt);   // somebody is on the way to that one already
+
   /** A person's ask for help that the team has not dealt with, or null. */
   const openHelp = (id) => reports.find((r) => r.help && r.from === id && !r.handledAt) ?? null;
 
@@ -1603,6 +1644,26 @@ export function createRoom({
       again = true;
     }
     return again;
+  }
+
+  /** Something the team changed, for its log: what kind, and the words or names it was about. */
+  function logAdd(kind, text = '') {
+    teamLog = [...teamLog, { id: (teamLog.at(-1)?.id ?? 0) + 1, at: now(), kind, ...(text ? { text: clip(plain(text), NOTICE_MAX) } : {}) }].slice(-LOG_MAX);
+  }
+
+  /** A line on the team's board, or one taken off it. The oldest makes room for the newest. True when that changed it. */
+  function boardAdd(text, by) {
+    const line = (v, max) => clip(plain(String(v ?? '').replace(/\s+/g, ' ')), max);
+    const t = line(text, TEAM_NOTE_MAX);
+    if (!t || (teamLines.at(-1)?.text === t && now() - teamLines.at(-1).at < REPLY_GAP_MS)) return false;
+    const who = line(by, TEAM_NAME_MAX);
+    teamLines = [...teamLines, { id: 'l' + nextLine++, text: t, ...(who ? { by: who } : {}), at: now() }].slice(-BOARD_MAX);
+    return true;
+  }
+  function boardDrop(id) {
+    const had = teamLines.length;
+    teamLines = teamLines.filter((x) => x.id !== id);
+    return teamLines.length < had;
   }
 
   /**
@@ -1655,6 +1716,9 @@ export function createRoom({
     if (name) answered(r);
     return true;
   }
+
+  /** The first the team did about an ask for help, by whichever way: how long people wait is worked out from it. */
+  const answered = (r) => { if (r.help && !r.okAt) r.answeredAt ??= now(); };
 
   /** Staff say someone is on the way to an ask for help, or take that back. The one who asked is told. */
   function markComing(reportId, on) {
@@ -1764,6 +1828,7 @@ export function createRoom({
     // Opened again, it waits for an answer from now, and neither an old ON THE WAY taken back nor an I'M OK is still said of it.
     if (!on && r.handledAt) Object.assign(r, { okAt: 0, offAt: 0, again: 0, againAt: now() });
     r.handledAt = on ? (r.handledAt || now()) : 0;
+    if (on) answered(r);
     return true;
   }
 
@@ -2476,11 +2541,15 @@ export function createRoom({
       notice, loudRead: [...loudRead], earlier, noArea: [...noArea], helpLow: [...helpLow],
       times,
       closed,
+      quietNext,
       places,
       waits,
       pausedAt,
       seatedAt,
       plans: plans.map((x) => ({ ...x })),
+      teamBoard: teamLines.map((x) => ({ ...x })),
+      teamLog: teamLog.map((x) => ({ ...x })),
+      cardPlans,
       info,
       finds,
       benched: [...benched],
@@ -2498,7 +2567,7 @@ export function createRoom({
   return {
     showFor, endTimers, takeBack, others, duoCode, duoType, duoSay, duoEnd,
     finish, admit, note, askMove, answerMove, setLook,
-    join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, unblock, knows, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
+    join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, unblock, knows, urgentWaits, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
     /** The opener as staff named it ({ track, at }), or null. */
     opener: () => (opener ? { ...opener } : null),
     /** The notice standing ({ text, at }), or null. */
@@ -2510,6 +2579,10 @@ export function createRoom({
     setClosed,
     setPronoun, setGoBy, goDue, unclip, setPassed, setStaffed,
     setHelpLow, asksLow: (id) => helpLow.has(id),
+    /** The team's own board, oldest first, for staff alone. */
+    teamBoard: () => teamLines.map((x) => ({ ...x })),
+    logAdd, teamLog: () => teamLog.map((x) => ({ ...x })),
+    boardAdd, boardDrop,
     helpOver, helpWaiting, noteOn, replyTo, reportMore, onWay, there, callOff, markComing, takeOn, bench, pulse,
     isBenched: (id) => benched.has(id),
     hasHelp: (id) => !!openHelp(id),

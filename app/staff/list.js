@@ -23,6 +23,26 @@ export const isUrgent = (r) => !!r.help || !!REPORT_KINDS[r.kind]?.urgent || isR
 /** Open and urgent, then open, then handled. */
 const rank = (r) => (r.handledAt ? 3 : isUrgent(r) ? 0 : isAsk(r) ? 2 : 1);
 
+/** Where it happened, as far as anybody knows: the area of the person it is about, or of whoever sent it. Not a question. */
+export const areaOf = (r) => (isAsk(r) ? null : r.bandThen || r.fromThen || null);
+
+/** Tonight's reports by area, the most first: [['near the bar', 4], …]. One area alone says nothing, and is not said. */
+export function byArea(reports) {
+  const n = new Map();
+  for (const r of reports) if (areaOf(r)) n.set(areaOf(r), (n.get(areaOf(r)) ?? 0) + 1);
+  return n.size > 1 ? [...n].sort((a, b) => b[1] - a[1]) : [];
+}
+
+/** Which reports the list shows: 'all', 'open', 'mine' (taken by this device's name), everything about one tag, or 'at:' an area. */
+export const shownBy = (reports, by, me) => reports.filter((r) => (by === 'open' ? !r.handledAt : by === 'mine' ? !!me && r.takenBy === me : by.startsWith('P-') ? r.about === by : by.startsWith('at:') ? areaOf(r) === by.slice(3) : true));
+
+/** Open reports a filter leaves out, asks for help aside (those stand above the list whatever it shows): { n, urgent }. */
+export function leftOut(reports, by, me) {
+  const shown = new Set(shownBy(reports, by, me).map((r) => r.id));
+  const out = reports.filter((r) => !r.handledAt && !r.help && !shown.has(r.id));
+  return { n: out.length, urgent: out.some(isUrgent) };
+}
+
 /** What it is about, where its sender said. */
 export const kindLine = (r) => REPORT_KINDS[r.kind]?.label ?? '';
 

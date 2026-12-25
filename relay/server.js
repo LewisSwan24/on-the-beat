@@ -356,6 +356,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const out = { id: s.id };
     for (const k of ['act', 'venue', 'doors', 'support', 'break', 'headline', 'end']) if (typeof s[k] === 'string') out[k] = s[k];
     out.here = rooms.get(id)?.room.size() ?? 0;
+    if (staffEntries.has(id)) out.team = true;   // somebody reads its reports: the help sheet is only for such a venue
     return out;
   };
   // Venue cards made from each address tonight (spec §1). In memory: a restart starts the count again; the cap of
@@ -1157,7 +1158,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     ws.send(JSON.stringify({ t: 'staff', ok: true, venue: key, token, push: pusher.publicKey }));
     if (builds.staff) ws.send(JSON.stringify({ t: 'build', build: builds.staff }));
     reportsTo(r, new Set([ws]));
-    saidTo(r, new Set([ws]));
+    saidTo(r);   // the others hear that one more device is signed in
   }
 
   /** A staff socket marks a report of its own venue handled, or opens it again: every staff screen there sees it. */
@@ -1168,11 +1169,17 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (r?.staff.has(ws) && r.room.markHandled(m.id, m.on)) push(r);
   }
 
+  /** The team changed something for the venue: kept in its log, and told to everyone it reaches. */
+  function changedBy(r, kind, text) {
+    r.room.logAdd(kind, text);
+    push(r);
+  }
+
   /** A staff socket names its venue's opener, or takes it back with an empty one: every phone there sees it. */
   function openerBy(ws, m) {
     if (typeof m.track !== 'string') return;
     const r = rooms.get(ws.staff.key);
-    if (r?.staff.has(ws) && r.room.setOpener(m.track)) push(r);
+    if (r?.staff.has(ws) && r.room.setOpener(m.track)) changedBy(r, m.track.trim() ? 'opener' : 'openerOff', m.track);
   }
 
   /**
@@ -1190,7 +1197,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     }
     if (!r.room.setNotice(m.text)) return;
     if (r.room.notice()) r.noticeAt = now();
-    push(r);
+    changedBy(r, !m.text.trim() ? 'noticeOff' : m.loud === true ? 'loud' : 'notice', m.text);
   }
 
   /**
@@ -1199,7 +1206,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
    */
   function timesBy(ws, m) {
     const r = rooms.get(ws.staff.key);
-    if (r?.staff.has(ws) && r.room.setTimes(m.times)) push(r);
+    if (r?.staff.has(ws) && r.room.setTimes(m.times)) changedBy(r, m.times ? 'times' : 'timesBack');
   }
 
   /**
@@ -1371,21 +1378,40 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     for (const other of tokens.values()) if (other.push?.endpoint === sub.endpoint) delete other.push;
     const held = subscribed(t.key).filter((x) => x !== t);
     while (held.length >= PUSH_SUBS_MAX) delete held.shift().push;
-    t.push = { ...sub, at: now() };
+    t.push = { ...sub, at: now(), ...(m.urgent === true ? { urgent: true } : {}) };
     ws.send(JSON.stringify({ t: 'push', ok: true }));
   }
 
   /** SIGN OUT: the sign-in goes, with its subscription, and every socket signed in with it is signed out. */
-  function signOutFrom(ws) {
+  const signOutFrom = (ws) => signOutAll(ws.staff.key, new Set([ws.staff.hash]));
+
+  /** SIGN OUT THE OTHERS: every other device signed in at this venue tonight, a lost phone among them. This one stays. */
+  function signOutOthers(ws) {
     const { key, hash } = ws.staff;
-    tokens.delete(hash);
+    const r = rooms.get(key);
+    if (!r?.staff.has(ws)) return;
+    const others = signedIn(r);
+    others.delete(hash);
+    r.room.logAdd('signout');
+    signOutAll(key, others);
+  }
+
+  /**
+   * Every sign-in at a room's venue, by its hash: the ones kept, whatever their night, and the ones a socket still stands on.
+   * A sign-in past the venue's cap is dropped (staffIn) while its page stays open, and that page is signed in all the same.
+   */
+  const signedIn = (r) => new Set([...[...tokens].filter(([, t]) => t.key === r.key).map(([h]) => h), ...[...r.staff].map((s) => s.staff.hash)]);
+
+  function signOutAll(key, hashes) {
+    for (const h of hashes) tokens.delete(h);
     const r = rooms.get(key);
     for (const s of [...(r?.staff ?? [])]) {
-      if (s.staff.hash !== hash) continue;
+      if (!hashes.has(s.staff.hash)) continue;
       r.staff.delete(s);
       s.send(JSON.stringify({ t: 'staff', ok: false, why: 'signed out' }));
       s.close(4004, 'signed out');
     }
+    if (r) saidTo(r);
   }
 
   // ---------- sending (push spec §4) ----------
@@ -1415,12 +1441,34 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       alerts.delete(key);
       safely('alert', () => { if (w.again && openAt(key) > 0) pushAll(key); });
     }, pushEveryMs);
-    const held = subscribed(key);
+    // One that somebody is on the way to is urgent again when its words have changed since.
+    const help = (rooms.get(key)?.room.reports() ?? []).filter((x) => x.help && !x.handledAt && (!x.comingAt || x.wordsAt > x.comingAt)).length;
+    const urgent = help > 0 || !!rooms.get(key)?.room.urgentWaits();
+    const payload = { venue: shows.find((s) => s.id === key)?.venue ?? key, open: openAt(key), ...(help ? { help } : urgent ? { urgent: true } : {}) };
+    sendAll(key, payload, !urgent);
+  }
+
+  /** TRY IT, before doors: every staff device of the venue sounds and is notified as for a report, and no report is made. */
+  function tryAlertBy(ws) {
+    const r = rooms.get(ws.staff.key);
+    if (!r?.staff.has(ws) || now() - (r.triedAt ?? -Infinity) < TRY_ALERT_MS) return;
+    r.triedAt = now();
+    for (const s of r.staff) s.send(JSON.stringify({ t: 'tryAlert', at: r.triedAt, devices: subscribed(r.key).length }));
+    sendAll(r.key, { venue: shows.find((s) => s.id === r.key)?.venue ?? r.key, open: 0, test: true });
+  }
+
+  /**
+   * One push to every device subscribed at `key`. An `everyday` one leaves out those that asked for urgent ones only, unless
+   * that is all of them: a report is never told to nobody because of a switch.
+   */
+  function sendAll(key, payload, everyday = false) {
+    const all = subscribed(key);
+    const rest = everyday ? all.filter((t) => !t.push.urgent) : all;
+    const held = rest.length ? rest : all;
     if (!held.length) return;
-    const payload = { venue: shows.find((s) => s.id === key)?.venue ?? key, open: openAt(key) };
     Promise.all(held.map((t) => {
       const sub = t.push;
-      return pusher.send(sub, payload).then((status) => ({ t, sub, status }));
+      return pusher.send(sub, payload, payload.test ? 'test' : 'reports').then((status) => ({ t, sub, status }));   // a test never takes a real one's place
     })).then((results) => {
       let sent = 0;
       let gone = 0;
@@ -1449,6 +1497,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (m.t === 'times') timesBy(ws, m);
       if (m.t === 'closed') closedBy(ws, m);
       if (m.t === 'plan') planBy(ws, m);
+      if (m.t === 'board') boardBy(ws, m);
+      if (m.t === 'tryAlert') tryAlertBy(ws);
       if (m.t === 'info') infoBy(ws, m);
       if (m.t === 'reply') replyBy(ws, m);
       if (m.t === 'wipe') wipeBy(ws, m);
@@ -1460,6 +1510,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (m.t === 'note') noteBy(ws, m);
       if (m.t === 'push') pushFrom(ws, m);
       if (m.t === 'signout') signOutFrom(ws);
+      if (m.t === 'signoutOthers') signOutOthers(ws);
       return;
     }
     // Its check runs off the event loop; a failure there ends this socket, never the process.
@@ -2118,7 +2169,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   function tokenFrom({ key, night, entry, push }) {
     if (typeof entry !== 'string' || entry !== printOf(key)) return null;
     const sub = push && subscriptionOf({ endpoint: push.endpoint, keys: { p256dh: push.p256dh, auth: push.auth } }, pushAllowed);
-    return sub ? { key, night, entry, push: { ...sub, at: Number(push.at) || 0 } } : { key, night, entry };
+    return sub ? { key, night, entry, push: { ...sub, at: Number(push.at) || 0, ...(push.urgent === true ? { urgent: true } : {}) } } : { key, night, entry };
   }
 
   /**
