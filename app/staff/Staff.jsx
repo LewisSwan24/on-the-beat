@@ -1178,6 +1178,17 @@ export default function Staff() {
           <button type="button" className="btn-s staff-notify" onClick={notifyThis} disabled={!reg || !pushKey}>{NOTIFY_WORDS.off}</button>
         ) : <p className="staff-note small">{NOTIFY_WORDS[notify]}</p>}
         <label className="staff-line staff-note"><input type="checkbox" checked={onlyUrgent} onChange={(e) => flipUrgent(e.target.checked)} /><span className="small">Sound and notify this device for urgent reports only. If every device here says so, they are all still notified of every report.</span></label>
+        <p className="staff-note small">
+          <span>Poster for a screen here:</span>{' '}
+          {[['', 'English'], ['?lang=zh', '简体'], ['?lang=hant', '繁體'], ['?lang=both', 'both in turn']].map(([q, name]) => (
+            <a key={name} className="staff-link" href={'/poster/' + encodeURIComponent(session.venue) + q} target="_blank" rel="noreferrer">{name}</a>
+          ))}
+          <br /><span>Sheets to print, in English and Chinese:</span>{' '}
+          <a className="staff-link" href={'/poster/' + encodeURIComponent(session.venue) + '?sheet=join'} target="_blank" rel="noreferrer">for the doors</a>{' '}
+          <a className="staff-link" href={'/poster/' + encodeURIComponent(session.venue) + '?sheet=help'} target="_blank" rel="noreferrer">for the toilets: getting help</a>{' '}
+          <a className="staff-link" href={'/poster/' + encodeURIComponent(session.venue) + '?sheet=band'} target="_blank" rel="noreferrer">where wristbands are lent</a>{' '}
+          <a className="staff-link" href={'/poster/' + encodeURIComponent(session.venue) + '?sheet=cards'} target="_blank" rel="noreferrer">ten cards to hand out</a>
+        </p>
         {!hearing ? <p className={'staff-note small' + (audio.current ? ' staff-error' : '')} role="status">{audio.current ? 'This device has stopped sounding. Tap anywhere to hear new reports again.' : 'Tap anywhere to hear new reports.'}</p> : null}
         <div className="staff-line staff-note">
           <button type="button" className="btn-s" onClick={() => line.current?.send({ t: 'tryAlert' })}>TRY THE ALERT</button>

@@ -213,6 +213,9 @@ export async function imageCheck({ root: given = ROOT } = {}) {
     // 2. The build stage: its files, vite build, and the same build of the repository itself.
     const buildTree = join(stage, 'build');
     mkdirSync(buildTree);
+    // Vite writes its config there while it runs. Where no build has run since `npm ci`, the folder is not there yet, and
+    // on Windows Node cannot make one through the junction the tree is joined by.
+    mkdirSync(join(root, 'node_modules', '.vite-temp'), { recursive: true });
     for (const name of plan.build) await cp(join(root, name), join(buildTree, name), { recursive: true });
     joinFolder(join(root, 'node_modules'), join(buildTree, 'node_modules'));
     joined.push(join(buildTree, 'node_modules'));

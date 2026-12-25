@@ -126,10 +126,7 @@ export function Near({ watch, more, near, pick, offline, quietly, onQuietly, onB
               </div>
               <div className="acts">
                 {p.pick ? <Pill track={p.pick} /> : null}
-                <button type="button" className="btn-s" disabled={p.waved} onClick={() => onWave(p.handle)}
-                  style={p.waved ? { '--c': 'var(--line-2)', '--f': 'var(--text-3)' } : { '--c': 'var(--hi)', '--f': 'var(--hi)' }}>
-                  {p.waved ? 'WAVED' : p.wavedAtYou ? 'WAVE BACK' : 'WAVE'}
-                </button>
+                {sameTrack(p.pick, pick) ? <span className="micro same">{SHOW.same}</span> : null}
                 {p.quietly && !both ? <button type="button" className="btn-s" onClick={() => onWave(p.handle, false)}>{SHOW.tell}</button> : null}
                 {both ? null : <button type="button" className="btn-s" aria-label={p.waved ? SHOW.wavedLabel : undefined}
                   onClick={() => (p.waved ? onTakeBack(p.handle) : onWave(p.handle, quietly))}

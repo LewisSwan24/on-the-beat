@@ -47,7 +47,7 @@ import { talkFor, wroteToMe } from './lib/talk.js';
 import { firstScreen } from './lib/onboard.js';
 import { applyLooks } from './lib/looks.js';
 import { langNow, tr } from './i18n/index.js';
-import { inviteUrl, shareWords } from './lib/invite.js';
+import { askedFor, invitedTo, inviteUrl, shareWords } from './lib/invite.js';
 import { Reports } from './screens/Reports.jsx';
 import { isReady, noticeText } from './lib/notices.js';
 import { tonightList } from './lib/tonight.js';
@@ -216,6 +216,9 @@ export default function App() {
 
   // Back the same night, already in: straight to it, no splash.
   const [screen, setScreen] = useState(() => firstScreen(s, night));
+  const atHelp = useRef(null);   // a code on the wall asked for the help sheet: opened once, as soon as they are in
+  if (atHelp.current === null) atHelp.current = askedFor(location.search) ?? '';
+  const [invited] = useState(() => invitedTo(location.search));   // the venue a shared code named: chosen on the list, never joined by itself
   const justIn = useRef(false);   // came in through the promises this time: venue goes on to pairing
   const [stack, setStack] = useState([]);
   const [shows, setShows] = useState(null);
@@ -473,7 +476,7 @@ export default function App() {
   // The address is only a way in: the app lives at /, and a back gesture must
   // never walk into a pairing code that has since been used.
   useEffect(() => {
-    if (location.pathname !== '/' && codeFrom(location.href)) history.replaceState(history.state, '', '/');
+    if ((location.pathname !== '/' && codeFrom(location.href)) || invited || atHelp.current) history.replaceState(history.state, '', '/');
   }, []);
 
   // Pairing, whether the letters were typed, scanned, or came in the address.
@@ -985,6 +988,14 @@ export default function App() {
     say(HELP.news[news], news === 'coming' ? null : { label: 'SEE IT', onTap: () => go('reports') });
     buzz(['coming', 'off', 'reply'].includes(news) ? 'help' : 'news', { urgent: true });
   }, [view]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Before anything else asks something of them.
+  useEffect(() => {
+    if (!atHelp.current || !inRoom || !view.me || ONBOARDING.has(screen)) return;
+    atHelp.current = '';
+    update((prev) => ({ ...prev, startSeen: true }));
+    helpSheet();
+  }, [screen, inRoom, !!view.me]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Four ways to begin, once, the first time this person gets to Home with nothing on.
   useEffect(() => {
@@ -1716,7 +1727,7 @@ export default function App() {
       onRemove={(k) => { if (k.night === store.tonightKey()) net.current?.send({ t: 'keep', match: k.id, on: false }); update((prev) => store.dropKept(prev, k)); say(KEEPS.removed); }}
       onDropNights={() => { update(store.dropNights); say(KEEPS.nightsGone); }} onErase={eraseSheet} />; break;
     case 'venue':
-      body = <Venue shows={shows || []} loading={shows === null} chosen={night && !night.left && !nearbyAsked ? show : null} onChoose={chooseShow}
+      body = <Venue shows={shows || []} lost={showsLost} loading={shows === null} chosen={night && !night.left && !nearbyAsked ? show : null} invited={invited} onChoose={chooseShow}
         onBack={night?.show && !night.left && s.name ? () => setScreen('home') : null}
         onNotAtShow={() => say('no problem. the app sits quiet until you are at one.')}
         here={placeNow} finding={finding} onFind={find} onMake={makeVenue} />;

@@ -183,6 +183,32 @@ export const POSTER = {
   pick: 'Which venue is this poster for?',
   unknown: 'That venue is not on tonight’s list.',
   offline: 'reconnecting…',
+  notice: 'FROM THE VENUE',
+};
+
+/** The sheets a venue prints (app/poster/Sheet.jsx), each line in English and Chinese. */
+export const SHEET = {
+  print: 'PRINT THIS SHEET',
+  noTeam: 'This venue has no team on the app, so nobody would read a call for help. This sheet is only for venues that have one.',
+  join: {
+    head: 'Here on your own? Not for long.',
+    sub: 'Meet someone at tonight’s show, only if you both say yes.',
+    steps: ['Scan the code. It opens in your browser: nothing to install, no account.', 'Pick a card, or just look around.', 'If you both say yes, you get a name and a place to meet.'],
+    foot: 'Nobody sees where you are, or your name, until you both say yes. One tap hides you.',
+  },
+  band: {
+    head: 'Borrow a wristband.',
+    sub: 'It lights up for you, so your phone can stay in your pocket.',
+    steps: ['Scan the code to open the app.', 'Take a wristband that shows four letters. Tap “pair” at the top of the app and type them in.', 'Both show a number. If it is the same one, say YES.'],
+    foot: 'Bring it back here before you go. Unpair it, and it forgets you.',
+  },
+  cards: { line: 'Meet someone at tonight’s show, only if you both say yes.', small: 'Nothing to install. No account.' },
+  help: {
+    head: 'Not okay? Someone can come to you.',
+    sub: 'Ask the venue team quietly, from your phone.',
+    steps: ['Scan the code and go through to the first page.', 'Ask them to come. Say where you are, if you can.', 'Is somebody with you who should not know? Tick “Keep it off my screen” first.', 'Stay where people can see you. Your phone says when they are on the way.'],
+    foot: 'The team never gets your name. In an emergency, call the emergency number or find any member of staff.',
+  },
 };
 
 /** "Someone near the bar" */

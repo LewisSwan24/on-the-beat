@@ -373,7 +373,15 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!s) return null;
     const out = { id: s.id };
     for (const k of ['act', 'venue', 'doors', 'support', 'break', 'headline', 'end']) if (typeof s[k] === 'string') out[k] = s[k];
-    out.here = rooms.get(id)?.room.size() ?? 0;
+    const room = rooms.get(id)?.room;
+    // A few is said as a few, as everywhere: on a wall, a small number points at people.
+    const n = room?.size() ?? 0;
+    if (n > 0 && n < FEW) out.few = true; else out.here = n;
+    out.cards = INTENTS.filter((c) => !room?.closed()?.cards.includes(c) && (c !== 'guess' || (room ? room.hasQuiz() : quizFor(id))));
+    const notice = room?.notice();
+    if (notice) out.notice = notice;   // what every phone here already shows
+    const info = room?.info() ?? [];
+    if (info.length) out.info = info;
     const waits = room?.waits() ?? [];
     if (waits.length) out.waits = waits;
     if (room?.paused()) out.paused = true;
