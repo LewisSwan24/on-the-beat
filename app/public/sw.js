@@ -82,6 +82,10 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
+// ---------- told while the phone is asleep ----------
+// The relay sends one word (relay/calls.js); the sentence is here, in the language the page had. Never a name, a place or a
+// card: a lock screen is read by anyone who can see it.
+
 const CALLS = {
   en: {
     loud: 'IMPORTANT from the venue. Open it now.', coming: 'Someone from the venue is on the way to you.', friend: 'The friend you came with is asking for you.', reply: 'The venue team wrote to you.', match: 'You both said yes. Open it to see where to meet.', go: 'It is the time you set to leave.', due: 'It is time to meet.', cant: 'They can’t make it after all.',
@@ -106,4 +110,23 @@ const CALLS = {
   },
 };
 
+// The same three places as relay/calls.js placeOf(): an everyday word never covers one about somebody's safety.
+const NOW = ['coming', 'notcoming', 'helped', 'reply', 'friend', 'silent', 'friendok', 'go'];
+const placeOf = (call) => (call === 'loud' ? 'loud' : NOW.includes(call) ? 'now' : 'call');
+
+self.addEventListener('push', (e) => {
+  let data = null;
+  try { data = e.data ? e.data.json() : null; } catch { data = null; }
+  const words = CALLS[['zh', 'hant'].includes(data?.lang) ? data.lang : 'en'];
+  const body = Object.hasOwn(words, data?.call) ? words[data.call] : '';
+  // Safari takes the permission back from a site whose push shows nothing: every push shows one, and a newer replaces the one in its place.
+  e.waitUntil(self.registration.showNotification('On The Beat', { body, tag: 'otb-' + placeOf(data?.call), renotify: true, icon: '/icon-192.png' }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
+    const page = all.find((c) => !/^\/(staff|poster)/.test(new URL(c.url).pathname));
+    return page ? page.focus() : self.clients.openWindow('/');
+  }));
 });

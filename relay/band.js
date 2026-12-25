@@ -9,6 +9,7 @@
 // Pure: everything it needs is passed in, so every state can be tested
 // without a socket or a clock.
 
+import { friendGood, friendQuiet, movedOn } from './calls.js';
 import { INTENTS, cardOf } from './cards.js';
 
 /** Pairing codes: letters only, none that look like another (no I, L or O). */
@@ -211,6 +212,10 @@ export function bandNext({ view, times, clockOf, now, back = null, battery = nul
   return { news: 0, next: to ? to[1] + ' ' + times[to[0]] : '' };
 }
 
+/** A clock time as minutes into its night, which ends at six. */
+const mins = (t) => { const [h, m] = t.split(':').map(Number); return (h < 6 ? h + 24 : h) * 60 + m; };
+const isClock = (t) => /^\d{1,2}:\d{2}$/.test(t ?? '');
+
 /**
  * On a seated night, how many minutes until people can leave their row: the break, or the end. Null when they can now,
  * before the support or in the break itself, and when the times that say so were not given.
@@ -224,6 +229,10 @@ export function minsToGap(times, clock) {
   const next = [pause, end].filter((x) => x !== null && x > at).sort((a, b) => a - b)[0];
   return next === undefined || next - at <= 5 ? null : next - at;   // five minutes off is as good as now
 }
+
+/** Whether the headline is on at `clock`, by the times given: from its start to the end. Never on without both. */
+export const headlineOn = (times, clock) => isClock(times?.headline) && isClock(times?.end)
+  && mins(clock) >= mins(times.headline) && mins(clock) < mins(times.end);
 
 /** A fresh code, not one that is already waiting to be typed. */
 export function newCode(taken, rand = Math.random) {

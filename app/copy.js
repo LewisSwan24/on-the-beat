@@ -787,6 +787,18 @@ export const KEEPS = {
   yes: 'Yes, delete it all',
 };
 
+/** Told while the phone is asleep (app/lib/tell.js), for one night at a time. */
+export const TELL = {
+  title: 'Tell me when my phone is asleep',
+  sub: 'for tonight: a notification for a match, a wave or word from the venue, and never a name on it. you stay on the list for twenty minutes with your phone asleep. it goes through your browser’s own notification service.',
+  install: 'on an iPhone: Share, then Add to Home Screen, and open it from there.',
+  blocked: 'notifications are blocked for this page. allow them in your browser’s settings first.',
+  none: 'this browser can’t show notifications.',
+  refused: 'this browser’s notifications can’t be used just now. try again in a moment.',
+  offer: 'phone going in your pocket?',
+  offerDo: 'TELL ME',
+};
+
 /** HOW I LIKE TO MEET: a page of its own in the menu; its switches are worded below, with the settings. */
 export const MEETING = {
   title: 'How I like to meet',

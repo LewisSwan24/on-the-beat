@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CHECKIN, KEEPS, NUDGE, SETTINGS } from '../copy.js';
+import { CHECKIN, KEEPS, NUDGE, SETTINGS, TELL } from '../copy.js';
 import { BUZZ } from '../lib/buzzes.js';
 import { canBuzz, tryBuzz } from '../lib/device.js';
 import { LANGS, langNow } from '../i18n/index.js';

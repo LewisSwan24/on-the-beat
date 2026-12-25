@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
+import { friendQuiet } from '../relay/calls.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
-import { ABOUT, ASK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
+import { ABOUT, ASK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, TELL, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
 import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
@@ -20,6 +21,7 @@ import { askInstall, installWay } from './lib/install.js';
 import { isOlder } from './lib/build.js';
 import { refusalWords } from './lib/refusals.js';
 import { nudgeNow } from './lib/nudge.js';
+import { useTell } from './lib/tell.js';
 import { roomOf } from './lib/typed.js';
 import { handOver, saveCard } from './lib/vcard.js';
 import { drawNight, nightSaid } from './lib/nightcard.js';
@@ -494,8 +496,13 @@ export default function App() {
   // What the relay answers that is not a view. Read through a ref, so the one
   // long-lived connection always acts on this render's state.
   const onRelay = useRef(null);
+  const tell = useTell({
+    net, live: status === 'live' && !!view.me, on: !!night?.state?.tell, hush: s.looks.hush,
+    setOn: (on) => setNightState({ tell: on }),
+  });
   const olderSaid = useRef('');   // the newer build this page has said there is
   onRelay.current = (m) => {
+    tell.heard(m);
     if (isOlder(m) && olderSaid.current !== m.build) {
       olderSaid.current = m.build;
       note(NEWER.say, { label: NEWER.load, onTap: () => location.reload() });
@@ -1134,6 +1141,16 @@ export default function App() {
     note(NUDGE[nudge], nudge === 'break' && screen !== 'home' ? { label: NUDGE.breakDo, onTap: () => go('home') } : null);
     if (!invisible) buzz('news');
   }, [now, !!view.me, !!sheet]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A card on, and no wristband to carry it: notifications are offered once, for when the phone goes in a pocket.
+  useEffect(() => {
+    if (!armed || paired || s.tellOffered || !view.me || tell.state !== 'off') return undefined;
+    const t = setTimeout(() => {
+      update((prev) => ({ ...prev, tellOffered: true }));
+      say(TELL.offer, { label: TELL.offerDo, onTap: tell.flip });
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [armed, paired, !!view.me, tell.state]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // The show is over: once, to whoever was here for it. How to get home, the night to keep, and the way out.
   useEffect(() => {

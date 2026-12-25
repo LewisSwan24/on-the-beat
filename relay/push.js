@@ -132,7 +132,7 @@ export function createPusher({ keys, now, allowed = isPushService, timeoutMs = S
     jwts.set(aud, { jwt, at: now() });
     return jwt;
   }
-  async function send(sub, payload) {
+  async function send(sub, payload, topic = 'reports') {
     if (!allowed(sub.endpoint)) return 'refused';
     try {
       const res = await fetch(sub.endpoint, {
@@ -142,7 +142,7 @@ export function createPusher({ keys, now, allowed = isPushService, timeoutMs = S
         headers: {
           TTL: '600',
           Urgency: 'high',
-          Topic: 'reports',
+          Topic: topic,   // a newer one takes the place of one still waiting for the device
           'Content-Encoding': 'aes128gcm',
           'Content-Type': 'application/octet-stream',
           Authorization: 'vapid t=' + jwtFor(new URL(sub.endpoint).origin) + ', k=' + keys.publicKey,

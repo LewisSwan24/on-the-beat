@@ -15,12 +15,13 @@ import { fileURLToPath } from 'node:url';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createRoom, FEW, handleLedger, HANDLES_MAX, INTENTS, MARKS, SPOTS } from './room.js';
-import { bandShow, meetingOpen, minsToGap, OK_NUMBER, cleanCode, newCode } from './band.js';
+import { bandShow, headlineOn, meetingOpen, minsToGap, OK_NUMBER, cleanCode, newCode } from './band.js';
 import { addressKey } from './address.js';
 import { rolling } from './limits.js';
 import { createMeter, formatLoad, startLine } from './load.js';
 import { nightOf } from './night.js';
 import { originAllowed } from './origin.js';
+import { callFor, placeOf } from './calls.js';
 import { heldOf, partFrame } from './parts.js';
 import { checkCode, entryPrint, isEntry } from './staff.js';
 import { openClips, openNight } from './store.js';
@@ -48,6 +49,7 @@ const JPEG_MARK = Buffer.from([0xff, 0xd8, 0xff]);
 const ALL_CLIPS_MAX = 40_000_000;
 const CLIP_TTL_MS = 3_600_000;        // "it loops on the floor for an hour"
 const PING_MS = 15_000;
+const ASLEEP_MS = 20 * 60_000;       // a person who can be told on a sleeping phone is held this long without one
 const BAND_GRACE_MS = 60_000;         // a wristband that drops keeps its letters this long
 const SET_GAP_MS = 1000;              // a wristband may change its person at most once a second
 const WAVE_GAP_MS = 1000;             // and wave back at most once a second, on a stamp of its own
@@ -60,6 +62,8 @@ const ADDRESS_TRIES = 20;             // pairing attempts one address may make i
 const HEX32 = /^[a-f0-9]{32}$/;
 const AIR = /^[a-f0-9]{12}$/;         // a wristband's radio: its Wi-Fi MAC, new every boot
 const HEARD_MAX = 16;                 // the most bands one report may name
+const TELL_TICK_MS = 20_000;
+const TELL_GAP_MS = 1000;             // a phone hands over its subscription at most this often
 const NEAR_TICK_MS = 5000;            // how often each room works out who is near whom
 const PUSH_GAP_MS = 100;              // a room's views go out at most this often: a burst of changes is one push
 const PUSH_SLACK = 4;                 // and a room waits this many times what its pushes cost, so pushing is a quarter of the relay's time at most
@@ -556,12 +560,34 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   // wristband holds its person without a phone — for BAND_ALONE_MS since a
   // phone of theirs was last heard, or until 06:00 (expire()).
 
+  /**
+   * The people here who asked to be told while their phone sleeps: each is sent one word of what is new, by their
+   * browser's push service, unless the app is on their screen or a wristband on their wrist says it already. A service
+   * that has let the device go ends it, and so does the night.
+   */
+  function callAsleep(r, board) {
+    r.calledAt = Date.now();
+    r.callsDue = false;
+    for (const [me, tell] of r.tells) safely('call', () => {
+      const view = tell.sub && r.room.has(me) ? r.room.viewFor(me, board, { lists: false }) : null;
+      if (!view) return;
+      const looking = !!bandOf(r.key, me)?.ws || [...r.sockets].some((s) => s.me === me && s.seen);
+      const times = view.times ?? r.room.card() ?? shows.find((s) => s.id === r.key);
+      const kind = callFor(tell, { view, waves: r.room.wavesAt(me, board), now: now(), looking, playing: headlineOn(times, clockOf(now())) });
+      if (!kind) return;
+      const sub = tell.sub;
+      pusher.send(sub, { call: kind, lang: tell.lang }, placeOf(kind)).then((status) => {
+        if ([404, 410, 403, 'refused'].includes(status) && tell.sub === sub) r.tells.delete(me);
+      });
+    });
+  }
+
   function startGrace(r, me) {
     stopGrace(r, me);
     // A relay that is shutting down starts no grace period: close() has
     // already cleared them, and a new one would hold the process open.
     if (closing || !r.room.has(me)) return;
-    r.left.set(me, setTimeout(() => { r.left.delete(me); safely('leaving', () => leaveRoom(r, me)); }, graceMs));
+    r.left.set(me, setTimeout(() => { r.left.delete(me); safely('leaving', () => leaveRoom(r, me)); }, r.tells.has(me) ? Math.max(graceMs, ASLEEP_MS) : graceMs));
   }
 
   function stopGrace(r, me) {
@@ -1532,6 +1558,23 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         if (typeof m.on !== 'boolean') return;
         r.calm.set(me, m.on);
         break;
+      case 'seen':
+        // Whether the app is on this phone's screen now: a phone being looked at is not sent a notification.
+        ws.seen = m.on === true;
+        if (ws.seen && ws.behind) catchUp(r, ws);
+        return;
+      case 'tellKey': ws.send(JSON.stringify({ t: 'tellKey', key: pusher.publicKey })); return;
+      case 'tell': {
+        // Told while this phone is asleep, for the night: its browser's subscription, or none to stop.
+        if (m.sub && now() - (ws.toldAt ?? -Infinity) < TELL_GAP_MS) return;
+        ws.toldAt = now();
+        const sub = m.sub ? subscriptionOf(m.sub, pushAllowed) : null;
+        const had = r.tells.get(me);
+        if (sub) r.tells.set(me, { ...had, sub, hush: m.hush === true, lang: CALL_LANGS.includes(m.lang) ? m.lang : 'en' });
+        else r.tells.delete(me);
+        ws.send(JSON.stringify({ t: 'tell', on: !!sub }));
+        break;
+      }
       case 'practice':
         // The wristband guide: while it runs its person is on nobody's list (room.setPractice). Only true or false.
         if (typeof m.on !== 'boolean') return;
@@ -1633,6 +1676,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         r.sound.delete(me);
         r.beat.delete(me);
         r.calm.delete(me);
+        r.tells.delete(me);
         room.callOff(me);
         room.leave(me);
         r.sockets.delete(ws);
@@ -2228,6 +2272,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         clearInterval(sweep);
         clearInterval(lights);
         clearInterval(nearly);
+        clearInterval(telling);
         clearInterval(loading);
         meter?.stop();
         clearInterval(keeper);
