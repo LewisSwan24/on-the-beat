@@ -629,9 +629,10 @@ export default function App() {
   };
 
   const block = (handle, done = 'blocked. they can’t see you for the rest of tonight.') => {
+    const live = net.current?.live();
     net.current?.send({ t: 'block', handle });
     setSheet(null);
-    say(done);
+    say(live ? done : REPORT.blockLater);
   };
   // "Not this one" is a block, and a block cannot be taken back tonight: one tap on a match screen is too easy to make by
   // mistake, so it asks first. They are not told either way.
@@ -646,9 +647,10 @@ export default function App() {
   const report = (handle) => setSheet(team ? {
     title: handle ? 'Report' : 'Report something else', sub: REPORT.goes, close: 'Cancel',
     body: <ReportForm onSend={(why) => {
+      const live = net.current?.live();
       net.current?.send({ t: 'report', handle: handle || null, why });
       setSheet(null);
-      say(REPORT.sent);
+      say(live ? REPORT.sent : REPORT.later);
     }} />,
   } : { title: REPORT.noTeam, sub: REPORT.noTeamSub, close: 'OK', rows: [] });
 
