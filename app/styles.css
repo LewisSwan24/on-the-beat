@@ -592,3 +592,17 @@ h1 { margin: 0; font-weight: 400; }
 .loud .said { font-family: var(--sans); font-weight: 700; font-size: clamp(30px, 10vw, 54px); line-height: 1.12; overflow-wrap: anywhere; }
 .loud button { min-height: 60px; border: 0; border-radius: 18px; background: #000; color: #fff; font: 700 18px/1.2 var(--sans); letter-spacing: .04em; cursor: pointer; }
 .loud button:focus-visible { outline: 3px solid #000; outline-offset: 3px; }
+button.nowline { display: block; text-align: left; width: 100%; min-height: 44px; border: 0; background: none; cursor: pointer; }
+button.nowline:focus-visible { outline: 2px solid var(--hi); outline-offset: -2px; border-radius: 12px; }
+.bytime { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.bytime li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.bytime .past { color: var(--text-3); }
+.bytime .past .body { color: inherit; text-decoration: line-through; }
+.aloud { position: fixed; z-index: 51; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); min-height: 52px; padding: 0 24px; border: 1.5px solid var(--line-2); border-radius: 26px; background: #0B0B0F; color: #fff; font: 700 15px/1.2 var(--sans); letter-spacing: .04em; cursor: pointer; }
+.aloud:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.practising { position: absolute; z-index: 5; top: calc(env(safe-area-inset-top, 0px) + 6px); left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 12px; background: var(--warn); color: #000; font: 700 11px/1.3 var(--sans); letter-spacing: .05em; white-space: nowrap; pointer-events: none; }
+.recent { list-style: none; margin: 0; padding: 0; }
+.recent li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 13px 2px; border-top: 1px solid var(--line-2); overflow-wrap: anywhere; }
+
+/* A heading takes the focus when its screen comes up (ui.jsx focusHead): it is read, not a thing to press. */
+h1[tabindex="-1"]:focus, [data-head]:focus { outline: none; }

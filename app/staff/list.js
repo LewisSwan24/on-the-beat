@@ -1,7 +1,8 @@
 // ON THE BEAT — the staff page's words for a report, and their order
 // (docs/superpowers/specs/2026-09-28-staff-reports-design.md §4). Pure, so they are tested without a browser.
 
-import { REPORT_KINDS } from '../../relay/report-kinds.js';
+import { REPORT_KINDS, isAsk } from '../../relay/report-kinds.js';
+
 /** What the page says for each way the relay can refuse a sign-in. */
 export const REFUSED = {
   'no staff page': 'This venue has no staff page yet.',
@@ -15,6 +16,13 @@ export const REFUSED = {
 
 /** Open reports first, then handled ones; each newest first, as the relay sends them. */
 export const ordered = (reports) => [...reports].sort((a, b) => rank(a) - rank(b));
+/** More than one person has reported the same somebody tonight, who is still on the app: each may have seen one small thing. */
+export const isRepeated = (r) => !!r.about && r.people > 1 && !r.benched;
+/** Whether a report cannot wait: an ask for help, one of the urgent kinds, or one of several about the same person. */
+export const isUrgent = (r) => !!r.help || !!REPORT_KINDS[r.kind]?.urgent || isRepeated(r);
+/** Open and urgent, then open, then handled. */
+const rank = (r) => (r.handledAt ? 3 : isUrgent(r) ? 0 : isAsk(r) ? 2 : 1);
+
 /** What it is about, where its sender said. */
 export const kindLine = (r) => REPORT_KINDS[r.kind]?.label ?? '';
 
@@ -25,6 +33,7 @@ export const openCards = (ids, shut, quiz) => ids.filter((id) => !shut.includes(
 
 /** About someone · P-4F2A91 · reported 3 times by 2 people, or Something else. */
 export function whoLine(r) {
+  if (isAsk(r)) return 'Someone asks';
   if (!r.about) return 'Something else';
   const times = r.times === 1 ? 'reported once' : 'reported ' + r.times + ' times';
   const by = r.people === 1 ? 'by 1 person' : 'by ' + r.people + ' people';

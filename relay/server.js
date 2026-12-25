@@ -1423,6 +1423,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (m.t === 'times') timesBy(ws, m);
       if (m.t === 'closed') closedBy(ws, m);
       if (m.t === 'plan') planBy(ws, m);
+      if (m.t === 'info') infoBy(ws, m);
       if (m.t === 'reply') replyBy(ws, m);
       if (m.t === 'wipe') wipeBy(ws, m);
       if (m.t === 'places') placesBy(ws, m);
@@ -1594,6 +1595,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'tongues': room.setTongues(me, m.list); break;
       case 'helpLow': room.setHelpLow(me, m.on); break;
       case 'noArea': if (typeof m.on === 'boolean') room.setNoArea(me, m.on); break;
+      case 'goBy': room.setGoBy(me, m.at ?? null); break;
       case 'passed': room.setPassed(me, m.list); break;
       case 'watch': room.setWatch(me, m.cards); break;
       case 'staffed': room.setStaffed(me, m.on); break;

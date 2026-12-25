@@ -61,6 +61,7 @@ const REPORTS_MAX = 1000;      // the newest kept a venue, handled ones dropped 
 const QUOTES = 5;              // of somebody's own messages, the most a report about them can carry
 const MORE_MAX = 3;            // times a report may be added to
 const WHY_MAX = 200;           // a reporter's few words for the venue team
+const EARLIER_KEPT = 4;        // notices before the one that stands, still to be read on a phone
 export const NOTICE_MAX = 140; // a notice from the venue's staff to every phone there
 
 export const BACK_WHERE_MAX = 60;   // where to hand a wristband in, in staff's words
@@ -286,6 +287,10 @@ export function createRoom({
   let opener = null;
   // A notice the venue's staff sent every phone here: { text, at }, or null. Only the latest stands.
   let notice = null;
+  let loudRead = new Set();   // who said they have read the important notice that stands
+  let earlier = [];             // the ones before it tonight, oldest first
+  // GOOD TO KNOW, as the venue's staff wrote it: topic -> { text, at }.
+  let info = {};
   let finds = {};                 // spot -> { text, at }: how to find it, in the venue's words
   // The show's times as the venue's staff moved them: the five, and when, or null while they stand as listed.
   let times = null;
@@ -368,10 +373,15 @@ export function createRoom({
     if (o && typeof o.track === 'string' && o.track && Number.isFinite(o.at)) opener = { track: clip(o.track, TRACK_MAX), at: o.at };
     // Nor, from before there were these, a notice or moved times.
     for (const [k, x] of Object.entries(restore.finds ?? {})) if (spots.includes(k) && typeof x?.text === 'string' && Number.isFinite(x.at)) finds[k] = { text: clip(x.text, INFO_MAX), at: x.at };
+    for (const [k, x] of Object.entries(restore.info ?? {})) {
+      if (Object.hasOwn(INFO_TOPICS, k) && typeof x?.text === 'string' && Number.isFinite(x.at)) info[k] = { text: clip(x.text, INFO_MAX), at: x.at };
+    }
     const n = restore.notice;
     if (n && typeof n.text === 'string' && n.text && Number.isFinite(n.at)) notice = { text: clip(n.text, NOTICE_MAX), at: n.at };
     for (const id of Array.isArray(restore.helpLow) ? restore.helpLow : []) if (typeof id === 'string') helpLow.add(id);
     for (const id of Array.isArray(restore.noArea) ? restore.noArea : []) if (typeof id === 'string') noArea.add(id);
+    earlier = (Array.isArray(restore.earlier) ? restore.earlier : []).filter((x) => typeof x?.text === 'string' && x.text && Number.isFinite(x.at)).slice(-EARLIER_KEPT)
+      .map((x) => ({ text: clip(x.text, NOTICE_MAX), ...(typeof x.zh === 'string' && x.zh ? { zh: clip(x.zh, NOTICE_MAX) } : {}), at: x.at }));
     const t = timesOf(restore.times);
     if (t && Number.isFinite(restore.times.at)) times = { ...t, at: restore.times.at };
     if (Number.isFinite(restore.seatedAt)) seatedAt = restore.seatedAt;
@@ -390,6 +400,7 @@ export function createRoom({
     for (const [k, n] of Array.isArray(restore.taken) ? restore.taken : []) if (Number.isFinite(n)) taken.set(k, n);
     for (const [a, b] of Array.isArray(restore.duos) ? restore.duos : []) if (typeof a === 'string' && typeof b === 'string') duos.set(a, b);
     for (const [id, x] of Array.isArray(restore.duoPoints) ? restore.duoPoints : []) if (duos.has(id) && spots.includes(x)) duoPoints.set(id, x);
+    for (const [id, at] of Array.isArray(restore.goBy) ? restore.goBy : []) if (Number.isFinite(at)) goBy.set(id, at);
     for (const [id, until] of Array.isArray(restore.timers) ? restore.timers : []) if (Number.isFinite(until)) timers.set(id, until);
     for (const [id, at] of Array.isArray(restore.benched) ? restore.benched : []) if (typeof id === 'string') benched.set(id, at);
     // Answers are for the quiz they were given against: a corrected quiz starts everyone again.
@@ -532,6 +543,7 @@ export function createRoom({
     looks.delete(id);
     wiped.delete(id);
     timers.delete(id);
+    goBy.delete(id);
     duoEnd(id);
     duoTries.delete(id);
     metName.delete(id);
@@ -546,6 +558,8 @@ export function createRoom({
     for (const [k, m] of [...matches]) if (m.a === id || m.b === id) matches.delete(k);
     for (const [k, e] of [...ended]) if (e.a === id || e.b === id) ended.delete(k);
     for (const [k, j] of [...joins]) if (j.who === id || j.via === id || j.yes.includes(id)) joins.delete(k);
+    loudRead.delete(id);
+    sweepNotes();   // what was written in a meeting that is gone now
   }
 
   /**
@@ -610,6 +624,28 @@ export function createRoom({
     if (!people.has(id) || (pronouns.get(id) ?? null) === next) return false;
     if (next) pronouns.set(id, next); else pronouns.delete(id);
     return true;
+  }
+
+  /** TIME TO GO: when somebody means to leave, or null for not any more. */
+  function setGoBy(id, at) {
+    if (!people.has(id) || (goBy.get(id) ?? null) === at) return false;
+    if (at === null) return goBy.delete(id);
+    if (!Number.isFinite(at) || at < now() - GO_SAID_MS || at > now() + GO_AHEAD_MS) return false;
+    goBy.set(id, at);
+    return true;
+  }
+
+  /** The ones that have come since this was last asked, and those long said are let go. True when a view has something new. */
+  let goneTo = now();
+  function goDue() {
+    const from = goneTo;
+    goneTo = now();
+    let due = false;
+    for (const [id, at] of [...goBy]) {
+      if (at > from && at <= goneTo) due = true;
+      if (goneTo - at > GO_SAID_MS) { goBy.delete(id); due = true; }
+    }
+    return due;
   }
 
   /** Puts away the cards whose time is up. True when one went, so the relay pushes views. */
@@ -761,6 +797,16 @@ export function createRoom({
   /** A notice's words, on one line. The same notice in Chinese may stand beside it, for phones that read Chinese. */
   const lineOf = (text) => clip(typeof text === 'string' ? text.replace(/\s+/g, ' ') : '', NOTICE_MAX);
 
+  /** The venue's staff write a GOOD TO KNOW line, or clear one with an empty text. True when that changed it. */
+  function setInfo(topic, text) {
+    if (typeof topic !== 'string' || !Object.hasOwn(INFO_TOPICS, topic)) return false;
+    const t = clip(plain(String(text ?? '').replace(/\s+/g, ' ')), INFO_MAX);
+    if ((info[topic]?.text ?? house.info[topic] ?? '') === t) return false;
+    info = { ...info };
+    // Cleared where the venue's own list has one: an empty line stands over it.
+    if (t || house.info[topic]) info[topic] = { text: t, at: now() }; else delete info[topic];
+    return true;
+  }
   /** How to find a meeting spot, for the people sent there: written by staff tonight, or cleared with an empty text. */
   function setFind(spot, text) {
     if (!spots.includes(spot)) return false;
@@ -967,9 +1013,11 @@ export function createRoom({
   function letGo(isOld) {
     let gone = false;
     if (opener && isOld(opener.at)) { opener = null; gone = true; }
-    if (notice && isOld(notice.at)) { notice = null; gone = true; }
+    if (notice && isOld(notice.at)) { notice = null; loudRead = new Set(); gone = true; }
+    if (earlier.some((x) => isOld(x.at))) { earlier = earlier.filter((x) => !isOld(x.at)); gone = true; }
     if (times && isOld(times.at)) { times = null; gone = true; }
     for (const [k, x] of Object.entries(finds)) if (isOld(x.at)) { finds = { ...finds }; delete finds[k]; gone = true; }
+    for (const [k, x] of Object.entries(info)) if (isOld(x.at)) { info = { ...info }; delete info[k]; gone = true; }
     if (plans.some((x) => isOld(x.at))) { plans = plans.filter((x) => !isOld(x.at)); gone = true; }
     for (const [id, at] of [...benched]) if (isOld(at)) { benched.delete(id); gone = true; }
     if (closed && isOld(closed.at)) { closed = null; gone = true; }
@@ -2292,6 +2340,8 @@ export function createRoom({
       me: {
         armed: me.armed, invisible: me.invisible, was: me.invisible ? comeBackTo(me) : null, practice: practises(id), pick: me.pick, band: seenBand(id), name: me.name, clip: me.clip?.ref ?? null, ...(b.danced.from.get(id)?.size ? { backs: b.danced.from.get(id).size } : {}), clipKind: me.clip ? clipKind(me.clip.ref) : null,
         look: looks.get(id) ?? '',
+        until: timers.get(id) ?? null,
+        ...(goBy.has(id) ? { goBy: goBy.get(id), ...(goBy.get(id) <= now() ? { goNow: true } : {}) } : {}),
         duo: duoFor(id),
         rev: me.rev, seq: me.seq, by: me.by, fresh: me.by === 'relay', benched: benched.has(id),
         ...(wiped.has(id) ? { wiped: wiped.get(id) } : {}),
@@ -2331,6 +2381,7 @@ export function createRoom({
       opener: opener ? { ...opener } : null,
       // What the venue's staff told everyone here, and the show's times if they moved them: the same for everyone.
       notice: notice ? { ...notice } : null,
+      ...(earlier.length ? { earlier: earlier.map(({ loud: _loud, ...x }) => x) } : {}),
       times: times ? { ...times } : null,
       // What the people here said this venue is, when nobody listed it.
       card: cardOut(),
@@ -2422,7 +2473,7 @@ export function createRoom({
       nextMatch,
       era,
       opener,
-      notice,
+      notice, loudRead: [...loudRead], earlier, noArea: [...noArea], helpLow: [...helpLow],
       times,
       closed,
       places,
@@ -2430,8 +2481,10 @@ export function createRoom({
       pausedAt,
       seatedAt,
       plans: plans.map((x) => ({ ...x })),
+      info,
       finds,
       benched: [...benched],
+      timers: [...timers], goBy: [...goBy],
       duos: [...duos], duoPoints: [...duoPoints],
       taken: [...taken],
       card: card ? { fields: { ...card.fields }, lat: card.lat, lon: card.lon, at: card.at, wrong: { ...card.wrong }, hidden: card.hidden } : null,
@@ -2455,7 +2508,7 @@ export function createRoom({
     /** The cards staff closed tonight ({ cards, at }), or null while every card is open. */
     closed: () => (closed ? { cards: [...closed.cards], at: closed.at } : null),
     setClosed,
-    setPronoun, unclip, setPassed, setStaffed,
+    setPronoun, setGoBy, goDue, unclip, setPassed, setStaffed,
     setHelpLow, asksLow: (id) => helpLow.has(id),
     helpOver, helpWaiting, noteOn, replyTo, reportMore, onWay, there, callOff, markComing, takeOn, bench, pulse,
     isBenched: (id) => benched.has(id),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
-import { ABOUT, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, FINISH, FRIEND, GUIDE, HELP, HOW, HUE, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, PASSED, PICKED, UNCLIP, LOW, MENU, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
+import { ABOUT, ASK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
 import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
@@ -11,12 +11,18 @@ import { matchScreen, meetingOn, newlyFound, reportable, shownMatch } from './li
 import { connect } from './lib/net.js';
 import { openerArrived, openerNews } from './lib/opener.js';
 import { noticeArrived, showWith, timesArrived } from './lib/venue.js';
-import { TIME_NAMES, hhmm, nightProgress, phaseLine, phaseOf } from './lib/phase.js';
+import { TIME_NAMES, hasTimes, hhmm, nightProgress, phaseLine, phaseOf } from './lib/phase.js';
 import { hushAloud, sayAloud } from './lib/aloud.js';
+import { GoBy } from './screens/GoBy.jsx';
 import { keptWithout, passOn, withoutBlocked, withoutPassed } from './lib/passed.js';
+import { answeredBy } from './lib/answered.js';
+import { askInstall, installWay } from './lib/install.js';
+import { isOlder } from './lib/build.js';
 import { refusalWords } from './lib/refusals.js';
+import { nudgeNow } from './lib/nudge.js';
 import { roomOf } from './lib/typed.js';
-import { saveCard } from './lib/vcard.js';
+import { handOver, saveCard } from './lib/vcard.js';
+import { drawNight, nightSaid } from './lib/nightcard.js';
 import { cardOver, chosenRow, freshPlace, roundPlace, wrongRoom } from './lib/where.js';
 import * as store from './lib/store.js';
 import { WAVES_HOW, WAVE_SAY, buzzes, newWaves, steady, unlooked } from './lib/waved.js';
@@ -39,7 +45,10 @@ import { applyLooks } from './lib/looks.js';
 import { langNow, tr } from './i18n/index.js';
 import { inviteUrl, shareWords } from './lib/invite.js';
 import { Reports } from './screens/Reports.jsx';
+import { tonightList } from './lib/tonight.js';
 import { Menu } from './screens/Menu.jsx';
+import { Recent } from './screens/Recent.jsx';
+import { RECENT_KEPT, toastMs } from './lib/toast.js';
 import { Rehearse } from './screens/Rehearse.jsx';
 import { Invite } from './screens/Invite.jsx';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
@@ -123,6 +132,31 @@ function ReportForm({ kinds, wrote = false, onSend }) {
   );
 }
 
+/** ASK THE TEAM: a question has words, or there is nothing to answer. */
+function AskForm({ said, onSend }) {
+  const [v, setV] = useState('');
+  const [kind, setKind] = useState(null);
+  const known = answeredBy(v, said, kind);
+  const any = known.info.length + known.waits.length + known.handed.length > 0;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) onSend(v.trim(), kind ?? 'question'); }} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <Kinds of={KINDS_FOR.ask} value={kind} onPick={setKind} />
+      <textarea className="words" rows={3} value={v} onChange={(e) => setV(e.target.value.slice(0, WORDS_MAX))} placeholder={ASK.place} aria-label={ASK.place} />
+      <div role="status">
+        {any ? (
+          <dl className="info">
+            <div><dt className="small">{ASK.known}</dt></div>
+            {known.waits.map((x) => <div key={'w' + x.place}><dt className="micro">{WAIT_PLACES[x.place]}</dt><dd className="body"><strong>{WAIT_LEVELS[x.level]}</strong> <span className="small tnum">{WAITS.at(hhmm(x.at))}</span></dd></div>)}
+            {known.info.map((x) => <div key={x.topic}><dt className="micro">{INFO_TOPICS[x.topic]}</dt><dd className="body" translate="no">{x.text}</dd></div>)}
+            {known.handed.length ? <div><dt className="micro">{HANDED.title}</dt>{known.handed.map((x) => <dd key={x.id} className="body" translate="no">{x.text}</dd>)}<dd className="small">{HANDED.how}</dd></div> : null}
+          </dl>
+        ) : null}
+      </div>
+      <button type="submit" className="cta" disabled={!v.trim()} style={{ '--c': 'var(--hi)', '--g': 'transparent' }}>{ASK.send}</button>
+    </form>
+  );
+}
+
 /** What it is about, in one tap; a second tap takes it back, and none is fine. */
 function Kinds({ of, value, onPick }) {
   return (
@@ -195,6 +229,15 @@ export default function App() {
   const [nearbyAsked, setNearbyAsked] = useState(false);
   const [finding, setFinding] = useState(false);
   const [status, setStatus] = useState('connecting');
+  // Out of the relay's reach, from the first failed try until one gets through: `cutOff` once that has lasted a few
+  // seconds, so a blink of the signal is not said.
+  const [dropped, setDropped] = useState(false);
+  const [cutOff, setCutOff] = useState(false);
+  useEffect(() => {
+    if (!dropped) { setCutOff(false); return undefined; }
+    const t = setTimeout(() => setCutOff(true), 4000);
+    return () => clearTimeout(t);
+  }, [dropped]);
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState(null);
   const [duoFailed, setDuoFailed] = useState(0);   // a friend's letters the relay did not take
@@ -232,6 +275,8 @@ export default function App() {
     if (!first) focusHead(stageRef.current);
   });
   const toastTimer = useRef(null);
+  const longer = useRef(false);   // messages stay longer, for someone who asked for that
+  longer.current = s.looks.longer;
 
   const invisible = !!night?.state?.invisible;
   // What this phone last knew, kept with the night and drawn at once; the relay's next view decides (§3).
@@ -243,6 +288,10 @@ export default function App() {
   const pick = night?.state?.pick || '';
   const phase = show ? phaseOf(show, now) : 'DOORS';
   const line = show ? phaseLine(show, now) : '';
+  // Asked to be left alone while the headline plays: the phone does not buzz and the wristband makes no sound.
+  const hushed = s.looks.hush && phase === 'HEADLINE' && hasTimes(show);
+  aloudNow.current = { on: s.looks.speak, quiet: hushed || !!view.quietSet };
+  const soundSaid = useRef(soundOn);
   // The wristband, as the relay last said — or, before it has said, as this phone remembers.
   const bandId = night?.state?.wristband || null;
   const band = view.me?.wristband ?? (bandId ? { battery: null, live: false } : null);
@@ -261,8 +310,16 @@ export default function App() {
   const say = useCallback((text, action = null) => {
     clearTimeout(toastTimer.current);
     setToast({ text, action });
-    toastTimer.current = setTimeout(() => setToast(null), action ? 5000 : 2600);
+    toastTimer.current = setTimeout(() => setToast(null), toastMs(text, action, longer.current));
   }, []);
+  // News, rather than the answer to a tap: said, and kept for the rest of the night in case it was missed.
+  const [recent, setRecent] = useState([]);
+  useEffect(() => setRecent([]), [night?.me]);   // one night's, at one venue
+  const note = useCallback((text, action = null) => {
+    say(text, action);
+    speakOut(text);
+    setRecent((was) => [...was, { id: (was.at(-1)?.id ?? 0) + 1, at: Date.now(), text }].slice(-RECENT_KEPT));
+  }, [say, speakOut]);
   // What an action did, once it can have been done: with no signal it is still to come, and this says so.
   const did = useCallback((text, action = null) => (net.current?.live() ? say(text, action) : say(NO_SIGNAL.later)), [say]);
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -279,9 +336,9 @@ export default function App() {
       if (!before) continue;
       if (m.finishedAt && !before.done) {
         finishedNow.current = m.id;
-        if (before.asked === 'you') say(matchName(m) + ' finished too. enjoy the show.');
-        else if (m.left === 'them') say(JOIN.left(matchName(m)));
-      } else if (m.notYetAt && m.notYetAt !== before.no) say(FINISH.notYet(matchName(m)));
+        if (before.asked === 'you') note(matchName(m) + ' finished too. enjoy the show.');
+        else if (m.left === 'them') { note(m.cant ? FINISH.cantThem(matchName(m)) : JOIN.left(matchName(m), !m.with?.length)); if (m.cant) buzz('news'); }
+      } else if (m.notYetAt && m.notYetAt !== before.no) note(FINISH.notYet(matchName(m)));
     }
   }, [view.matches, say]);
 
@@ -352,7 +409,7 @@ export default function App() {
     const n = connect({
       venue: room, me: night.me,
       onView: (v) => { viewRoom.current = room; setView(v); },
-      onStatus: setStatus,
+      onStatus: (x) => { setStatus(x); if (x === 'offline') setDropped(true); else if (x !== 'connecting') setDropped(false); },
       onMessage: (m) => onRelay.current?.(m),
     });
     net.current = n;
@@ -375,6 +432,7 @@ export default function App() {
     n.keep('invisible', { t: 'invisible', on: !!st.invisible, seq });
     n.keep('arm', { t: 'arm', intent: st.armed ?? null, seq });
     if (st.pick) n.keep('pick', { t: 'pick', track: st.pick });
+    if (st.goBy) n.keep('goBy', { t: 'goBy', at: st.goBy });
     n.keep('passed', { t: 'passed', list: (st.passed ?? []).map((x) => x.handle) });
     if (st.watch?.length) n.keep('watch', { t: 'watch', cards: st.watch });
     if (st.ways?.length) n.keep('ways', { t: 'ways', list: st.ways });
@@ -438,6 +496,11 @@ export default function App() {
   const onRelay = useRef(null);
   const olderSaid = useRef('');   // the newer build this page has said there is
   onRelay.current = (m) => {
+    if (isOlder(m) && olderSaid.current !== m.build) {
+      olderSaid.current = m.build;
+      note(NEWER.say, { label: NEWER.load, onTap: () => location.reload() });
+    }
+    if (m.t === 'unsaid') { note(NO_SIGNAL.unsaid); return; }
     if (m.t === 'duoWord' && m.ok === false) say(DUO.wait);
     const refusal = refusalWords(m);
     if (refusal) say(refusal);
@@ -471,7 +534,7 @@ export default function App() {
       // Kept, not said: re-said as a claim only after a reconnect.
       net.current?.keep('pair', { t: 'pair', band: m.band, secret: m.secret });
       setPairError(null);
-      say(PAIR_SAY.paired);
+      note(PAIR_SAY.paired);
       // A first pairing on this phone opens the practice (the wristband guide); after that, home as before.
       if (!s.guideSeen) startPractice();
       else if (screen === 'pair') { setStack([]); setScreen('home'); }
@@ -486,7 +549,7 @@ export default function App() {
     if (m.t === 'claim' && m.ok === false && m.why === 'gone' && bandId) {
       net.current?.forget('pair');
       setNightState({ wristband: null, bandSecret: null });
-      say(PAIR_SAY.gone);
+      note(PAIR_SAY.gone);
     }
     // Unpaired on the wrist itself: the same, said as what it was.
     if (m.t === 'unpaired' && bandId) {
@@ -511,6 +574,7 @@ export default function App() {
       const m = fresh[0];
       speakOut(m.meetAt > Date.now() ? SETTINGS.speakLater(matchName(m), hhmm(m.meetAt)) : SETTINGS.speakMatch(matchName(m), spotShort(m.spot), m.number));
     }
+    if (screen === 'camera') { note('you both said yes — it’s on Tonight.'); return; }
     setMatchId(fresh[0].id);
     setSheet(null);
     setStack((st) => [...st, screen].slice(-12));
@@ -532,7 +596,7 @@ export default function App() {
     if (buzzes(fresh, view)) {
       buzz('wave');
       // A buzz alone is easy to miss in a loud room: say it, and where to look, unless WHO'S NEAR is already open.
-      if (screen !== 'near') say(WAVE_SAY, { label: "SEE WHO'S NEAR", fg: 'var(--hi)', onTap: () => go('near') });
+      if (screen !== 'near') note(WAVE_SAY, { label: "SEE WHO'S NEAR", fg: 'var(--hi)', onTap: () => go('near') });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
@@ -554,7 +618,7 @@ export default function App() {
     if (!step) return;
     setNightState(step.patch);
     update((prev) => store.setEvent(prev, 'opener', step.event, view.opener?.at));
-    if (step.say) say(step.say);
+    if (step.say) note(step.say);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.opener?.track, view.opener?.at, !!view.me, night?.me]);
   const opener = openerNews(view.opener, night?.state?.openerPick ?? pick, view.wall, view.calledToo);
@@ -574,7 +638,7 @@ export default function App() {
     const step = timesArrived(night?.state || {}, view, listed);
     if (!step) return;
     setNightState(step.patch);
-    if (step.say) say(step.say);
+    if (step.say) note(step.say);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.times?.at, !!view.me, night?.me]);
   // TELL ME WHEN: asked for on an empty list, said once, and then no longer asked.
@@ -622,7 +686,7 @@ export default function App() {
     if (f.clearStack) { setStack([]); setSheet(null); }
     if (f.card) setFocusCard(f.card);
     if (f.screen !== screen && !ONBOARDING.has(screen) && screen !== 'leaving') setScreen(f.screen);
-    if (f.toast) say(f.toast.text, f.toast.unpair ? { label: 'NOT YOU? UNPAIR', onTap: unpair } : null);
+    if (f.toast) note(f.toast.text, f.toast.unpair ? { label: 'NOT YOU? UNPAIR', onTap: unpair } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
@@ -729,7 +793,7 @@ export default function App() {
       else setNightState({ invisible: v, armed: null, seq: tap('invisible', v) });
     }
     // The card it opened on was closed by the venue meanwhile: said here, as the practice kept it quiet (follow()).
-    if (was?.armed && Array.isArray(view.cards) && !view.cards.includes(was.armed)) say(FOLLOW_SAY.closed(was.armed));
+    if (was?.armed && Array.isArray(view.cards) && !view.cards.includes(was.armed)) note(FOLLOW_SAY.closed(was.armed));
     net.current?.forget('practice');
     net.current?.send({ t: 'practice', on: false });
     update((prev) => ({ ...prev, guideSeen: true }));
@@ -1071,6 +1135,23 @@ export default function App() {
     if (!invisible) buzz('news');
   }, [now, !!view.me, !!sheet]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The show is over: once, to whoever was here for it. How to get home, the night to keep, and the way out.
+  useEffect(() => {
+    if (screen !== 'home' || phase !== 'AFTER' || !hasTimes(show) || !view.me || sheet || night?.state?.goodnight) return;
+    const came = night?.events?.find((e) => e.kind === 'arrived')?.at;
+    setNightState({ goodnight: true });
+    if (!came || phaseOf(show, new Date(came)) === 'AFTER') return;
+    setSheet({
+      title: GOODNIGHT.title, sub: GOODNIGHT.sub, close: GOODNIGHT.stay, body: homeLine,
+      rows: [
+        { icon: 'favorite', label: GOODNIGHT.tonight, sub: GOODNIGHT.tonightSub, fg: 'var(--hi)', onTap: () => { setSheet(null); go('tonight'); } },
+        { icon: 'photo_camera', label: NIGHT.save, sub: NIGHT.sub, fg: '#fff', onTap: () => { setSheet(null); saveNight(); } },
+        ...(team ? [{ icon: 'shield', label: LEAVE.walk, sub: LEAVE.walkSub, fg: '#fff', onTap: walkMe }] : []),
+        { icon: 'logout', label: LEAVE.row, sub: LEAVE.sub, fg: 'var(--stop)', onTap: leftVenue },
+      ],
+    });
+  }, [screen, phase, !!view.me, !!sheet]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // The meeting, while it can still be called off alone: agreed on, and not yet found by both.
   const cantYet = (id) => view.matches.find((m) => m.id === id && !m.finishedAt && !m.foundAt);
   const personSheet = (handle, title, met = false) => setSheet({
@@ -1137,6 +1218,9 @@ export default function App() {
 
   // The menu: everything that is not a card. What each row needs to be there decides whether it is.
   const to = (screen_) => () => go(screen_);
+  const installSheet = () => (installWay() === 'ask'
+    ? askInstall().then((yes) => { if (yes) say(INSTALL.done); }).catch(() => {})
+    : setSheet({ title: INSTALL.title, sub: INSTALL.howSub, close: 'OK', body: <p className="small" style={{ margin: 0 }}>{INSTALL.fresh}</p>, rows: [] }));
   const menuGroups = () => [
     { id: 'tonight', rows: [
       { icon: 'touch_app', label: START.again, sub: START.againSub, onTap: to('start') },
@@ -1187,6 +1271,8 @@ export default function App() {
 
   // The wristband has not been heard from for two minutes: said once each time, in case it is not on the wrist any more.
   const bandLost = !!bandShown?.offline && inRoom;
+  useEffect(() => { if (bandLost) { note(BAND_OFF.lost); buzz('news'); } }, [bandLost]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // Everything gone from this phone: out of the room first, so nobody goes on seeing someone who has deleted themselves.
   const eraseAll = async () => {
     setSheet(null);
@@ -1237,6 +1323,10 @@ export default function App() {
   const saveContact = (k) => saveCard(k).then((how) => {
     if (how === 'saved') say('saved as a contact card. open it to add them.');
   }).catch(() => say("couldn't make the card. their contact is still here."));
+  // Tonight as a picture: this person's own night, and nobody they met.
+  const saveNight = () => drawNight(nightSaid(night, pick)).then((blob) => handOver(blob, 'on-the-beat-' + store.tonightKey() + '.png', 'image/png')).then((how) => {
+    if (how === 'saved') say(NIGHT.saved);
+  }).catch(() => say(NIGHT.failed));
   // The time and place of a meeting, for a friend who is not here: the words go through this phone's own share sheet, to
   // whoever they pick there. The relay is told nothing, and the person they are meeting is not named.
   const tellFriend = (m) => {
@@ -1327,10 +1417,60 @@ export default function App() {
     setScreen('leaving');
   };
 
+  // GOOD TO KNOW: what the venue's staff wrote for whoever looks. Nothing written, nothing offered.
+  const info = view.info ?? [];
+  const earlier = view.earlier ?? [];   // notices another has taken the place of
+  const timesSheet = () => setSheet({
+    title: BY_CLOCK.title, sub: view.times ? BY_CLOCK.moved : BY_CLOCK.sub, close: 'Close',
+    body: (
+      <ol className="bytime">
+        {tonightList({ show, moved: view.times, matches: view.matches, until: view.me?.until, goBy: night?.state?.goBy }).map((r) => (
+          <li key={r.kind + r.at + (r.match?.id ?? '')} className={r.past ? 'past' : undefined}>
+            <span className="tnum">{r.clock}</span>
+            <span className="body">{r.kind === 'show' ? r.name : r.kind === 'meet' ? BY_CLOCK.meet(matchName(r.match), spotShort(r.match.spot)) : r.kind === 'go' ? GOBY.row : BY_CLOCK.card}</span>
+          </li>
+        ))}
+      </ol>
+    ),
+  });
+  const goBySheet = () => setSheet({
+    title: GOBY.title, sub: GOBY.how, close: 'Close',
+    body: <GoBy at={night?.state?.goBy > Date.now() ? night.state.goBy : null} onSet={(at) => {
+      setNightState({ goBy: at });
+      net.current?.say('goBy', { t: 'goBy', at });
+      setSheet(null);
+      say(at ? GOBY.said(hhmm(at)) : GOBY.gone);
+    }} />,
+  });
+  const infoSheet = () => setSheet({
+    title: INFO.title, sub: INFO.sub, close: 'Close',
+    body: (
+      <dl className="info">
+        {waits.length ? (
+          <div><dt className="micro">{WAITS.title}</dt>
+            {waits.map((x) => <dd key={x.place} className="body"><span>{WAIT_PLACES[x.place]}</span>: <strong>{WAIT_LEVELS[x.level]}</strong> <span className="small tnum">{WAITS.at(hhmm(x.at))}</span></dd>)}</div>
+        ) : null}
+        {info.map((x) => <div key={x.topic}><dt className="micro">{INFO_TOPICS[x.topic]}</dt><dd className="body" translate="no">{x.text}</dd></div>)}
+        {handed.length ? (
+          <div><dt className="micro">{HANDED.title}</dt>
+            {[...handed].reverse().map((x) => <dd key={x.id} className="body"><span className="small tnum">{hhmm(x.at)}</span> <span translate="no">{x.text}</span></dd>)}
+            <dd className="small">{HANDED.how}</dd></div>
+        ) : null}
+        {earlier.length ? (
+          <div><dt className="micro">{EARLIER}</dt>
+            {[...earlier].reverse().map((n) => <dd key={n.at} className="body"><span className="small tnum">{hhmm(n.at)}</span> <span translate={isReady(noticeText(n)) ? undefined : 'no'}>{noticeText(n)}</span></dd>)}</div>
+        ) : null}
+      </dl>
+    ),
+    rows: team ? [{ icon: 'search', label: ASK.title, sub: ASK.menu, fg: '#fff', onTap: askSheet }] : undefined,
+  });
+  const wayHome = info.find((x) => x.topic === 'home');
+  const homeLine = wayHome ? <dl className="info"><div><dt className="micro">{INFO_TOPICS.home}</dt><dd className="body" translate="no">{wayHome.text}</dd></div></dl> : undefined;
   const walkMe = () => askHelp('', 'door');
   const leaveSheet = () => setSheet({
-    title: LEAVE.title, sub: LEAVE.sub, close: 'Cancel',
-    rows: [{ icon: 'logout', label: LEAVE.row, fg: 'var(--stop)', onTap: leftVenue }],
+    title: LEAVE.title, sub: view.matches.some((m) => !m.finishedAt && !m.foundAt) ? LEAVE.meeting : LEAVE.sub, close: 'Cancel',
+    body: homeLine,
+    rows: [...(team ? [{ icon: 'shield', label: LEAVE.walk, sub: LEAVE.walkSub, fg: '#fff', onTap: walkMe }] : []), { icon: 'logout', label: LEAVE.row, fg: 'var(--stop)', onTap: leftVenue }],
   });
 
   const quietBlock = () => setSheet({
@@ -1493,6 +1633,7 @@ export default function App() {
         onHi={() => { setStack([]); setScreen('home'); if (armed !== 'hi' && !arm('hi')) return; net.current?.send({ t: 'showFor', mins: 15 }); setCi(0); }} />;
       break;
     case 'menu': body = <Menu groups={menuGroups()} onBack={back} help={inRoom ? { label: HELP.row, sub: team ? HELP.rowSub : REPORT.noTeamSub, onTap: helpSheet } : null} />; break;
+    case 'recent': body = <Recent list={recent} onBack={back} />; break;
     case 'reports':
       body = <Reports list={view.reported ?? []} blocked={inRoom ? night?.state?.blocked ?? [] : []} onUndo={unblock} passed={inRoom ? passed ?? [] : []} onUnpass={unpass} onBack={back} onAsk={team ? askSheet : null} onMore={(id, text) => { net.current?.send({ t: 'reportMore', id, text }); did(REPORTS.added); }} />;
       break;
@@ -1588,7 +1729,7 @@ export default function App() {
       break;
     case 'tonight':
       body = <Tonight show={show} phase={phase} night={night} live={view.matches} kept={s.kept} name={s.name}
-        onBack={back} onKeep={keep} onOpen={(m) => { setMatchId(m.id); go('mate'); }} onName={() => go('name')}
+        onBack={back} onKeep={keep} onOpen={(m) => { setMatchId(m.id); go('mate'); }} onName={() => go('name')} onSettings={() => go('settings')} duo={view.me?.duo} onDuo={() => go('duo')} onPicture={saveNight}
         onSave={(m) => saveContact(m.night ? m : tonightCard(m))} />;
       break;
     case 'guide': body = <Practice view={view} onEnd={endPractice} onTest={() => net.current?.send({ t: 'testLight' })} />; break;

@@ -125,9 +125,26 @@ export const REHEARSE = {
   close: 'not now',
 };
 
+/** The news a phone showed for a few seconds (app/screens/Recent.jsx). */
+export const RECENT = {
+  title: 'What you missed',
+  sub: 'messages that came up on this phone tonight.',
+  page: 'the last ones that came up here. only on this phone, and gone when you close the app.',
+  none: 'nothing yet.',
+};
+
 /** The menu (app/screens/Menu.jsx): everything that is not a card. */
 /** The app was updated while this page was open: said once, and never forced. */
 export const NEWER = { say: 'there is a newer version of the app. nothing you did tonight is lost.', load: 'LOAD IT' };
+
+/** The app on the home screen: only from the menu, and only where the phone can. */
+export const INSTALL = {
+  title: 'Put it on your home screen',
+  sub: 'opens like an app, and notifications work with it closed.',
+  howSub: 'on an iPhone: tap Share, then Add to Home Screen, and open it from there.',
+  fresh: 'it starts fresh there, as a new person tonight: best done before you pick a card or pair a wristband. here, stop your card or leave first.',
+  done: 'it is on your home screen.',
+};
 
 export const MENU = {
   title: 'Menu',
@@ -168,6 +185,15 @@ export const POSTER = {
 
 /** "Someone near the bar" */
 export const someone = (band) => 'Someone ' + (band || 'in this room');
+
+/** The show is over: said once, on Home, to whoever was here for it. */
+export const GOODNIGHT = {
+  title: 'That was the show.',
+  sub: 'before you go:',
+  tonight: 'Keep in touch',
+  tonightSub: 'everyone you met tonight is on your night. a way to reach each other is shared only when you both keep it.',
+  stay: 'Not going yet',
+};
 
 /** Five seconds or a pose sent with no signal. */
 /** Taking back every dance or pose of yours, from the floor and from whoever it went straight to. */
@@ -242,6 +268,40 @@ export const WANTED = {
   count: (n) => n + ' people',
   take: 'ME TOO',
   yours: 'YOURS',
+};
+
+/** Tonight's times in one list (app/lib/tonight.js). */
+/** TIME TO GO: the time you set for yourself to leave by. */
+export const GOBY = {
+  title: 'Tell me when it is time to go',
+  sub: 'for a last train or a lift home. only you see it.',
+  stands: (at) => 'set for ' + at + '. only you see it.',
+  when: 'when do you want to leave?',
+  how: 'your phone says so, and your wristband too if you wear one. a phone that is asleep says it only with notifications on.',
+  far: 'pick a time in the next twelve hours.',
+  set: 'TELL ME THEN',
+  off: 'don’t tell me',
+  said: (at) => 'okay. you hear from us at ' + at + '.',
+  gone: 'okay, no reminder.',
+  now: 'it’s time to go. you set this yourself.',
+  row: 'you set this as your time to go',
+};
+
+export const BY_CLOCK = {
+  title: 'Tonight, by the clock',
+  sub: 'the show’s times, and yours.',
+  moved: 'the venue moved the times tonight.',
+  meet: (name, spot) => 'you meet ' + name + ' ' + spot,
+  card: 'your card goes off by itself',
+  open: 'see tonight’s times',
+};
+
+/** Tonight as a picture to keep (app/lib/nightcard.js). */
+export const NIGHT = {
+  save: 'Save tonight as a picture',
+  sub: 'your night in numbers. nobody you met is on it.',
+  saved: 'saved to your phone.',
+  failed: "couldn't make the picture. try again.",
 };
 
 /** Four ways to begin, gentlest first. */
@@ -346,6 +406,15 @@ export const BIG = {
   aloud: 'SAY IT ALOUD',
   show: 'SHOW IT',
   down: 'tap to put it down',
+};
+
+/** No way to reach the relay: what still holds, on the phone's own word. */
+export const NO_SIGNAL = {
+  title: 'NO SIGNAL',
+  sub: 'nobody new shows up until it is back. it reconnects by itself.',
+  later: 'no signal. it goes out when the signal is back, if you keep the app open.',
+  unsaid: 'the signal is back, but what you said about where you are was too old to send. say it again if it still holds.',
+  meet: (name) => 'you were meeting ' + name + '. as last heard:',
 };
 
 /** Bringing someone else in: this app's address with tonight's venue in it, as a code or a link. */
@@ -519,6 +588,9 @@ export const LEAVE = {
   title: 'Left the venue?',
   sub: 'your wristband lets go and nobody here sees you. you can come back in tonight.',
   row: 'I’ve left',
+  meeting: 'whoever you are meeting is told, kindly, that you can’t make it.',
+  walk: 'Ask someone to walk you to the door',
+  walkSub: 'the venue team comes to where you are.',
 };
 
 /** What the venue's staff wrote for whoever looks (relay/venue-info.js). */
@@ -529,8 +601,11 @@ export const WATCH = {
   said: (card) => 'someone is on ' + card + ' now.',
 };
 
+export const EARLIER = 'Said earlier tonight';
 /** HOW LONG THE WAIT IS, as the venue's staff last said (relay/venue-info.js). */
 export const WAITS = { title: 'How long the wait is', at: (at) => 'said at ' + at };
+
+export const INFO = { title: 'Good to know here', sub: 'from the venue’s own team.' };
 
 export const REPORT = {
   goes: 'goes to the venue team, with the time and the room.',
@@ -540,6 +615,17 @@ export const REPORT = {
   later: 'not sent yet. it goes to the team when the signal is back, if you keep the app open.',
   noTeam: 'No venue team on the app here',
   noTeamSub: 'nobody at this venue reads reports tonight. for anything urgent, find staff or security in person. blocking still works.',
+};
+
+/** ASK THE TEAM: a question for the venue's own people, answered on this phone. Not for anything urgent: that is GET HELP. */
+export const ASK = {
+  title: 'Ask the venue team',
+  menu: 'where something is, what is allowed, something lost. they answer here.',
+  sub: 'they see the question and roughly where you are, never your name. for anything urgent, have someone come to you instead.',
+  place: 'your question',
+  known: 'the venue already says:',
+  send: 'ASK',
+  sent: 'asked. the answer comes to this phone.',
 };
 
 /** MY REPORTS: what this person told the venue's team tonight, and what became of it. */
@@ -661,6 +747,15 @@ export const BENCHED = {
   title: "You're off the app tonight.",
   sub: 'The venue team took you off after a report. Nobody here sees you, and your cards stay off.',
   talk: 'If you think it is a mistake, talk to a member of staff.',
+};
+
+/** What the phone says by itself about the show (app/lib/nudge.js). */
+export const NUDGE = {
+  setting: 'Show reminders',
+  settingSub: 'one when the break starts and you have no card on, and one five minutes before the headline.',
+  break: 'it’s the break. a good moment to meet someone.',
+  breakDo: 'PICK A CARD',
+  headline: 'five minutes to the headline.',
 };
 
 /** A long list, narrowed to an area of the room or to what matters to you (app/ui.jsx useNarrow()). */

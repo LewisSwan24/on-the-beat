@@ -35,6 +35,9 @@ export function phaseOf(show, date = new Date()) {
   return 'DOORS';
 }
 
+/** Minutes from a moment to one of the five times; under none once it has passed. */
+export const minsTo = (show, k, date = new Date()) => timesOf(show)[k] - minsOf(date);
+
 const inMins = (n) => {
   const m = Math.max(1, Math.ceil(n));
   return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : '').trim();
@@ -99,6 +102,9 @@ export const NO_TIMES = 'no times yet';
 
 /** The times a show was given, of the five, in the night's order. */
 const givenTimes = (show) => Object.keys(DEFAULT_TIMES).filter((k) => show?.[k]);
+
+/** Whether the show was given any times at all: nothing is timed by an ordinary evening made up for it (N1). */
+export const hasTimes = (show) => givenTimes(show).length > 0;
 
 /** "Doors 19:00 · Support 20:00 · Headline 21:30": only the times given, or NO_TIMES (N1). */
 export function timesLine(show) {

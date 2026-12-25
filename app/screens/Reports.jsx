@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BLOCKED, LOW, PASSED, REPORTS, someone } from '../copy.js';
+import { ASK, BLOCKED, LOW, PASSED, REPORTS, someone } from '../copy.js';
 import { REPORT_KINDS, isAsk, isReadyReply } from '../../relay/report-kinds.js';
 import { hhmm } from '../lib/phase.js';
 import { Back } from '../ui.jsx';

@@ -7,7 +7,7 @@
 import { ASK_REPLIES, REPLY_MAX, TEAM_REPLIES, isAsk, isReadyReply } from '../../relay/report-kinds.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connectStaff } from './line.js';
-import { REFUSED, callOf, calledOff, freshIds, kindLine, openCards, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
+import { REFUSED, callOf, calledOff, freshIds, isRepeated, kindLine, openCards, openCount, ordered, timeOf, titleFor, whereLine, whoLine } from './list.js';
 import { NOTICE_TAG, NOTIFY_WORDS, fromB64u, sameKey, startState } from './notify.js';
 import { LANGS, langTag, setLang } from '../i18n/index.js';
 import { holdScreen } from '../lib/device.js';
@@ -226,6 +226,30 @@ function PlansPanel({ plans, full, onPlan, onDrop }) {
         </div>
         {full ? <p className="small staff-error" role="alert">That one was not kept. Six can wait at once, each within 12 hours.</p> : null}
       </form>
+    </section>
+  );
+}
+
+/** GOOD TO KNOW: one short line a topic, read by whoever looks. Each is saved on its own; an empty one is taken away. */
+function InfoPanel({ info, onSave }) {
+  const said = Object.fromEntries(info.map((x) => [x.topic, x.text]));
+  const [draft, setDraft] = useState({});
+  return (
+    <section className="staff-opener staff-times" aria-label="Good to know">
+      <div className="label">Good to know</div>
+      <p className="small">What people ask you all night. It waits on every phone for whoever looks; nobody is called to it.</p>
+      {Object.entries(INFO_TOPICS).map(([k, name]) => {
+        const v = draft[k] ?? said[k] ?? '';
+        const changed = v.trim() !== (said[k] ?? '');
+        return (
+          <form key={k} className="staff-info-row" onSubmit={(e) => { e.preventDefault(); if (changed && onSave(k, v.trim()) === false) return; setDraft((d) => { const { [k]: _, ...rest } = d; return rest; }); }}>
+            <label className="body" htmlFor={'info-' + k}>{name}</label>
+            <input id={'info-' + k} className="staff-input" value={v} autoComplete="off"
+              onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value.slice(0, INFO_MAX) }))} />
+            <button type="submit" className="btn-s" disabled={!changed}>SAVE</button>
+          </form>
+        );
+      })}
     </section>
   );
 }

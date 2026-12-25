@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BIG, FINISH, HELP, HUE, JOIN, LOOK, MEET, PACKED, PLAN, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
+import { ASK, BENCHED, BIG, BY_CLOCK, DUO, FINISH, HELP, HUE, INFO, JOIN, LOOK, MEET, NIGHT, PACKED, PLAN, REACH, TALK, hueVars, matchName, spotShort } from '../copy.js';
 import { alsoLine, finishRows } from '../lib/group.js';
 import { reducedMotion } from '../lib/device.js';
 import { scoreText } from '../lib/guess.js';
@@ -204,7 +204,7 @@ const matchLine = (m) => {
 };
 
 /** S12 — tonight, as this phone remembers it. */
-export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, onOpen, onName, onSave }) {
+export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, onOpen, onName, onSave, onSettings, duo, onDuo, onPicture }) {
   const pi = Math.max(0, PHASES.indexOf(phase));
   const stored = Object.values(night?.matches || {});
   const items = [
@@ -307,14 +307,35 @@ export function Tonight({ show, phase, night, live, kept, name, onBack, onKeep, 
           <span>Matches call you <span translate="no" style={{ color: '#fff' }}>{name || '—'}</span></span>
           <span className="micro">CHANGE</span>
         </button>
+        {onPicture ? (
+          <button type="button" className="qrow" onClick={onPicture}>
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}><span>{NIGHT.save}</span><span className="small">{NIGHT.sub}</span></span>
+            <Icon name="chevron_right" size={18} color="var(--text-3)" />
+          </button>
+        ) : null}
+        {onDuo ? (
+          <button type="button" className="qrow" onClick={onDuo}>
+            <span>{duo && 'with' in duo ? DUO.row(duo.with || DUO.someone) : DUO.title}</span>
+            <Icon name="chevron_right" size={18} color="var(--text-3)" />
+          </button>
+        ) : null}
+        <button type="button" className="qrow" style={{ marginBottom: 20 }} onClick={onSettings}>
+          <span>Settings</span>
+          <Icon name="chevron_right" size={18} color="var(--text-3)" />
+        </button>
       </div>
     </div>
   );
 }
 
 /** S13 — invisible. Nothing is broadcasting, and it stays that way until you say. */
-export function Quiet({ paired, onBackOn, onBlock, onReport, onLeft }) {
+export function Quiet({ paired, onBackOn, onBlock, onReport, onLeft, benched, help, onHelp, onHelpOver, onInfo, onAsk, onTimes }) {
   const rows = [
+    ...(help ? [] : [{ label: HELP.row, onTap: onHelp }]),
+    // Being hidden is from the other guests: what the venue says, and its team, are still there.
+    ...(onInfo ? [{ label: INFO.title, onTap: onInfo }] : []),
+    ...(onTimes ? [{ label: BY_CLOCK.title, onTap: onTimes }] : []),
+    ...(onAsk ? [{ label: ASK.title, onTap: onAsk }] : []),
     { label: 'Block someone', onTap: onBlock },
     { label: 'Report something', onTap: onReport },
     { label: "I've left the venue", onTap: onLeft },
@@ -323,13 +344,17 @@ export function Quiet({ paired, onBackOn, onBlock, onReport, onLeft }) {
     <div className="scr tall">
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
         <Icon name="visibility_off" size={40} color="#6E6D77" style={{ marginBottom: 8 }} />
-        <span className="h1">You're invisible.</span>
-        <span className="lede muted">Nothing is broadcasting.</span>
-        {paired ? <span className="lede muted">Your wristband is dark too. Hold its side button to come back.</span> : null}
+        <h1 className="h1">{benched ? BENCHED.title : "You're invisible."}</h1>
+        <span className="lede muted">{benched ? BENCHED.sub : 'Nothing is broadcasting.'}</span>
+        {benched ? <span className="lede muted">{BENCHED.talk}</span>
+          : paired ? <span className="lede muted">Your wristband is dark too. Hold its side button to come back.</span> : null}
+        {help ? <HelpLine help={help} onHelp={onHelp} onOver={onHelpOver} /> : null}
       </div>
-      <div style={{ paddingBottom: 12 }}>
-        <Cta plain onClick={onBackOn}>TURN BACK ON</Cta>
-      </div>
+      {benched ? null : (
+        <div style={{ paddingBottom: 12 }}>
+          <Cta plain onClick={onBackOn}>TURN BACK ON</Cta>
+        </div>
+      )}
       <div style={{ paddingBottom: 26 }}>
         {rows.map((r) => (
           <button key={r.label} type="button" className="qrow" onClick={r.onTap}>

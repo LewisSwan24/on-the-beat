@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FINISH_CARD, HUE, MENU, SHOW, WHERE, deck as deckOf, hueVars } from '../copy.js';
+import { FINISH_CARD, HUE, INFO, MENU, NO_SIGNAL, SHOW, BY_CLOCK, WHERE, deck as deckOf, hueVars, matchName, spotShort } from '../copy.js';
 import { DEFAULT_TIMES, PHASES, hhmm, whereLine } from '../lib/phase.js';
+import { whenSaid } from '../lib/meetplan.js';
 import { wrongLine } from '../lib/where.js';
-import { Icon } from '../ui.jsx';
+import { HelpLine, Icon } from '../ui.jsx';
 import { bandLine } from './Band.jsx';
 
 const CARD_W = 244;
@@ -62,7 +63,7 @@ const toAdd = (show) => {
 
 /** S3 — where the night is, and the cards open tonight, each arming one thing. `open`: their ids, or all of them;
  * `resting`: cards shown greyed beside them: a tap says why (onRest), and never arms. */
-export function Home({ show, phase, progress, line, armed, open, resting, onRest, ci: chosen, setCi, onArm, onOpen, onHow, band, onBand, notice, onHideNotice, dot, away, onNearby, onHere, onCard, focus, onFocused }) {
+export function Home({ cut = null, onTimes, show, phase, progress, line, armed, open, resting, onRest, ci: chosen, setCi, onArm, onOpen, onHow, band, onBand, notice, onHideNotice, help, onHelp, onHelpOver, dot, away, onNearby, onHere, onCard, focus, onFocused, until, onShowFor, busy, onInfo, quietSet, asList, back, onBack }) {
   const deck = useRef(null);
   const [w, setW] = useState(393);
   const [drag, setDrag] = useState({ on: false, dx: 0 });
@@ -86,7 +87,7 @@ export function Home({ show, phase, progress, line, armed, open, resting, onRest
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [asList]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -128,13 +129,31 @@ export function Home({ show, phase, progress, line, armed, open, resting, onRest
         <div className="phases">
           {PHASES.map((p, i) => <span key={p} className="micro" style={{ color: i === pi ? '#fff' : i < pi ? 'var(--text-2)' : 'var(--text-3)' }}>{p}</span>)}
         </div>
-        <div className="nowline tnum" aria-live="polite">{line}</div>
+        {onTimes ? (
+          <button type="button" className="nowline tnum" onClick={onTimes} aria-describedby="see-times"><span aria-live="polite">{line}</span> ›<span id="see-times" hidden>{BY_CLOCK.open}</span></button>
+        ) : <div className="nowline tnum" aria-live="polite">{line}</div>}
         {show?.made && onCard ? (
           <button type="button" className="small where-btn" onClick={onCard}>
             {whereLine(show)}{toAdd(show) ? <> · <span className="add">{toAdd(show)}</span></> : null}
           </button>
         ) : whereLine(show) ? <div className="small where-line">{whereLine(show)}</div> : null}
+        {cut ? (
+          <div className="notice" role="status">
+            <Icon name="wifi_off" size={20} color="var(--warn)" style={{ marginTop: 1 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="micro" style={{ color: 'var(--warn)' }}>{NO_SIGNAL.title}</div>
+              {cut.meet ? (
+                <>
+                  <div className="small">{NO_SIGNAL.meet(matchName(cut.meet))}</div>
+                  <div className="body notice-text"><strong className="tnum">{'MEET ' + cut.meet.number}</strong> · <span className="tnum">{whenSaid(cut.meet.meetAt)}</span> · <span>{spotShort(cut.meet.spot)}</span></div>
+                </>
+              ) : <div className="small">{NO_SIGNAL.sub}</div>}
+            </div>
+          </div>
+        ) : null}
+        {onInfo ? <button type="button" className="small where-btn info-btn" onClick={onInfo}>{INFO.title} ›</button> : null}
         {away ? <Away away={away} show={show} onNearby={onNearby} onHere={onHere} /> : null}
+        {help ? <HelpLine help={help} onHelp={onHelp} onOver={onHelpOver} /> : null}
         {notice ? <Notice notice={notice} onHide={onHideNotice} /> : null}
       </div>
 

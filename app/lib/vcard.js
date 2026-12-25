@@ -68,12 +68,12 @@ export function vcardName(name) {
  * Hand the card to the phone: the share sheet where the browser can share a file (a phone's contacts app is there),
  * a download otherwise. Resolves 'shared', 'saved' or 'cancelled'.
  */
-export async function saveCard(kept, { nav = globalThis.navigator, doc = globalThis.document } = {}) {
-  const text = vcardOf(kept);
-  const fileName = vcardName(kept.name);
-  const type = 'text/vcard';
+export const saveCard = (kept, on) => handOver(vcardOf(kept), vcardName(kept.name), 'text/vcard', on);
+
+/** The same for any file made on this phone: `what` is its text or a Blob. */
+export async function handOver(what, fileName, type, { nav = globalThis.navigator, doc = globalThis.document } = {}) {
   try {
-    const file = new File([text], fileName, { type });
+    const file = new File([what], fileName, { type });
     if (nav?.canShare?.({ files: [file] })) {
       await nav.share({ files: [file] });
       return 'shared';
@@ -82,7 +82,7 @@ export async function saveCard(kept, { nav = globalThis.navigator, doc = globalT
     if (e?.name === 'AbortError') return 'cancelled';
     // Anything else: fall through to a download.
   }
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  const url = URL.createObjectURL(new Blob([what], { type }));
   const a = doc.createElement('a');
   a.href = url;
   a.download = fileName;
