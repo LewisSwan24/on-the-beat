@@ -437,6 +437,24 @@ test('a newcomer who turns the card off, or to another, ends their ask: nobody i
     assert.deepEqual(open(t.room, 'cai'), [], 'Cai meets nobody');
   }
 });
+
+test('a wave is settled on the list only once it made a meeting: until then either of the two can take it back', () => {
+  const { room, handleOf, both, wave } = night();
+  const row = (a, b) => room.viewFor(a).near.find((p) => p.handle === handleOf(a, b));
+  both('ana', 'ben');
+  assert.deepEqual([row('ana', 'ben').met, row('ben', 'ana').met], [true, true], 'met by it: nothing left to be told');
+  assert.equal(room.takeBack('ana', handleOf('ana', 'ben'), 'hi'), false, 'and nothing to take back');
+
+  room.arm('cai', 'hi');
+  wave('cai', 'ana');
+  assert.equal(row('ana', 'cai').met, undefined, 'waved one way');
+  wave('ana', 'cai');
+  assert.deepEqual([row('ana', 'cai').met, row('cai', 'ana').met], [undefined, undefined], 'both ways, but Ben has not said yes');
+  assert.equal(row('ben', 'cai').met, undefined);
+  assert.equal(room.takeBack('ana', handleOf('ana', 'cai'), 'hi'), true, 'the one they came by can still take it back');
+  assert.deepEqual(room.viewFor('ben').joinAsks, [], 'and Ben is not asked any more');
+});
+
 test('a block said twice is done once: the one blocked keeps reading "can\'t make it", and an undo still undoes it', () => {
   const { room, handleOf, both } = night();
   const m = both('ana', 'ben');

@@ -471,3 +471,92 @@ h1 { margin: 0; font-weight: 400; }
 /* One slow swell a second: seen across a room, never a strobe. */
 @keyframes holdup { 0%, 100% { background: #000; } 50% { background: var(--g); } }
 @media (prefers-reduced-motion: no-preference) { .holdup.pulse { animation: holdup 1s ease-in-out infinite; } }
+
+/* Settings: this phone's own looks, and the language on the way in. */
+.set { display: flex; flex-direction: column; gap: 6px; padding: 18px 0; border-top: 1px solid var(--line-2); }
+.setpart { margin-top: 26px; }
+.setpart > h2 { margin: 0 0 10px; }
+.set-toggle { flex-direction: row; align-items: center; gap: 14px; }
+.set-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.set-row .chip { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 999px; color: #fff; font: var(--body); }
+.set-row .chip[aria-pressed="true"] { border-color: var(--hi); color: var(--hi); }
+.langs { display: inline-flex; gap: 4px; margin: -12px -10px -12px 0; }
+.langs button { min-height: 44px; padding: 0 10px; font: var(--label); color: var(--text-3); }
+.langs button[aria-pressed="true"] { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+
+/* GET HELP while it is open. */
+.notice.help { border-color: var(--stop); align-items: flex-start; padding: 13px 14px; }
+.scr.tall .notice.help { margin-inline: 0; }
+
+/* When and where to meet, how they will know you, and something to ask. */
+.plan { gap: 8px; }
+.plan .ready { margin-top: 2px; }
+.about .part { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.plan .say { margin-top: 2px; }
+.plan .chip { min-height: 44px; }
+.plan .chip[aria-pressed="true"], .plan .chip.on { border-color: var(--hi); color: var(--hi); }
+.plan .chip:disabled { opacity: .4; }
+.plan .send { --c: var(--hi); }
+.plan .ask { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line-2); padding-top: 10px; }
+
+/* How long a card stays on, and how many people have one on. */
+.showfor { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 16px 10px; }
+.showfor > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.showfor .chip { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; color: #fff; font: var(--body-s); }
+.showfor .chip[aria-pressed="true"] { border-color: var(--hi); color: var(--hi); }
+.showfor .small { min-height: 18px; }
+.busy { text-align: center; padding: 0 24px 12px; }
+.panel .showfor, .scr.tall .showfor { padding: 0; align-items: flex-start; }
+.panel .showfor > div, .scr.tall .showfor > div { justify-content: flex-start; }
+.others { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 4px 6px; grid-column: 1 / -1; }
+
+/* Two who came together: the letters to show, and the number both phones show. */
+.duocode { font: 400 44px/1.1 var(--disp); letter-spacing: .16em; color: var(--hi); }
+.duonum { flex: 1; display: flex; align-items: center; justify-content: center; font: 400 120px/1 var(--disp); color: var(--hi); }
+
+/* Four ways to begin. */
+.startrow { display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 16px; border: 1.5px solid var(--c); border-radius: 20px; background: var(--ink-1); text-align: left; }
+
+/* What a report is about, in one tap. */
+.kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.kinds .chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; color: #fff; font: var(--body-s); }
+.kinds .chip[aria-pressed="true"] { border-color: var(--stop); color: var(--stop); }
+.same { color: var(--song); }
+
+/* Larger text needs taller cards, and the bar under them room for two lines. */
+:root[data-text="l"] .slot { height: 326px; }
+:root[data-text="l"] .intent .lines { height: 88px; }
+:root[data-text="xl"] .slot { height: 356px; }
+:root[data-text="xl"] .intent .lines { height: 104px; }
+:root[data-text="xl"] .bar .side { width: 74px; }
+
+/* GOOD TO KNOW: the venue team's own lines. */
+.info { margin: 0; display: flex; flex-direction: column; gap: 14px; }
+.info dd { margin: 3px 0 0; overflow-wrap: anywhere; color: #fff; }
+.info-btn { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The tracks most people here picked. */
+.wanted { border: 1px solid var(--song); border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; }
+.wanted > .micro { color: var(--song); }
+.wanted ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.wanted li { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.wanted li > .body { flex: 1; min-width: 0; overflow-wrap: anywhere; color: #fff; }
+
+.kinds.narrow { margin-bottom: 12px; }
+.kinds.narrow .chip[aria-pressed="true"] { border-color: #fff; color: #fff; background: var(--ink-2); }
+.kinds.narrow .chip { color: var(--text-2); }
+.quiet-set { color: var(--text-2); }
+
+/* The cards as a list: every one in reach, nothing to swipe. */
+.cardlist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 24px 18px; }
+.cardrow { flex: none; display: flex; align-items: stretch; border: 1.5px solid var(--line-2); border-radius: 18px; background: var(--ink-1); }
+.cardrow.armed { border-color: var(--c); color: var(--c); }
+.cardrow.resting { opacity: .55; }
+.cardrow-main { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 16px; min-height: 68px; text-align: left; color: inherit; }
+.cardrow .h2 { color: inherit; }
+.cardrow-open { flex: none; width: 56px; color: var(--c); font: var(--display-l); border-left: 1px solid var(--line-2); }
+.keepline { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.keepline > .body { min-width: 0; overflow-wrap: anywhere; }
+
+/* The screen's edge, lit once with a buzz: one slow rise and fall, or a steady second where movement is turned down. */
+.buzzflash { position: fixed; inset: 0; z-index: 90; pointer-events: none; border: 8px solid #fff; border-radius: 12px; opacity: 0; animation: buzzflash 1s ease-in-out; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ANSWERS, NARROW } from '../copy.js';
+import { ANSWERS, NARROW, SHOW } from '../copy.js';
 import { CHECK_MS, checking, quizNow, scoreText } from '../lib/guess.js';
-import { Back, Icon, More, focusHead, useNarrow } from '../ui.jsx';
+import { Back, Icon, More, TellWhen, focusHead, useNarrow } from '../ui.jsx';
 import { someone } from '../copy.js';
 
 /** One question's options: pick one, or, once answered, see which was right. */
@@ -140,7 +140,7 @@ export function Quiz({ quiz, offline, onBack, onAnswer, onTeams }) {
 }
 
 /** LET'S GUESS's list — people who finished and want a teammate, by score. Team up, and if they team up back, you meet. */
-export function Teams({ teams, score, onBack, onTeam, onMore }) {
+export function Teams({ watch, more, teams, score, onBack, onTeam, onTakeBack, onMore }) {
   const [pending, setPending] = useState({});
   useEffect(() => setPending({}), [teams]);
   const [rows, chips] = useNarrow(teams, [{ id: 'even', label: NARROW.even, is: (t) => !!score && t.score?.right === score.right }]);
@@ -157,6 +157,7 @@ export function Teams({ teams, score, onBack, onTeam, onMore }) {
           <div className="empty">
             <span className="h2">Nobody else has finished yet.</span>
             <span className="body muted">Stay armed and they'll show up here.</span>
+            <TellWhen watch={watch} />
           </div>
         ) : null}
         {chips}
@@ -174,12 +175,13 @@ export function Teams({ teams, score, onBack, onTeam, onMore }) {
                 <button type="button" className="btn-s" aria-pressed={on} disabled={on}
                   onClick={() => { setPending((p) => ({ ...p, [t.handle]: true })); onTeam(t.handle); }}
                   style={{ margin: '-6px 0', '--c': on ? 'var(--guess)' : 'var(--line)', '--f': on ? 'var(--guess)' : '#fff' }}>
-                  {on ? 'ASKED' : 'TEAM UP?'}
+                  {on ? SHOW.waved : 'TEAM UP?'}
                 </button>
               </div>
             </div>
           );
         })}
+        {more}
       </div>
     </div>
   );

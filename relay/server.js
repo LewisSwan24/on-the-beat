@@ -1526,7 +1526,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         room.setPractice(me, m.on);
         break;
       case 'pick': room.pick(me, m.track); break;
-      case 'wave': room.wave(me, m.handle); break;
+      case 'loudSeen': room.readLoud(me, m.at); break;
+      case 'wave': room.wave(me, m.handle, m.quietly === true); break;
       case 'like': room.like(me, m.handle); break;
       case 'unlike': room.unlike(me, m.handle); break;
       case 'answer': room.answer(me, m.q, m.choice); break;
@@ -1564,11 +1565,16 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'admit': room.admit(me, String(m.join ?? ''), String(m.say ?? '')); break;
       case 'moveSay': room.answerMove(me, String(m.match ?? ''), String(m.ask ?? ''), m.yes === true); break;
       case 'others': room.others(me, String(m.list ?? '')); break;
+      case 'showFor': room.showFor(me, m.mins); break;
+      case 'takeBack': room.takeBack(me, m.handle, String(m.card ?? '')); break;
+      case 'pronoun': room.setPronoun(me, m.is ?? null); break;
       case 'tongues': room.setTongues(me, m.list); break;
       case 'helpLow': room.setHelpLow(me, m.on); break;
       case 'noArea': if (typeof m.on === 'boolean') room.setNoArea(me, m.on); break;
       case 'passed': room.setPassed(me, m.list); break;
+      case 'watch': room.setWatch(me, m.cards); break;
       case 'staffed': room.setStaffed(me, m.on); break;
+      case 'ways': room.setWays(me, m.list); break;
       case 'note': room.note(me, String(m.match ?? ''), String(m.text ?? '')); break;
       case 'clip': {
         const to = m.to ? String(m.to) : null;

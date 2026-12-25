@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { UNCLIP } from '../copy.js';
+import { FLOOR, NARROW, UNCLIP } from '../copy.js';
 import { clipType, reducedMotion } from '../lib/device.js';
 import { PHOTO_QUALITY, PHOTO_SIDE, POSES, isJpeg, nextPose } from '../lib/pose.js';
-import { Back, Cta, Ghost, Pill } from '../ui.jsx';
+import { Back, Cta, Ghost, Pill, TellWhen, useNarrow } from '../ui.jsx';
 import * as lost from '../lib/lost.js';
 import { someone } from '../copy.js';
 
@@ -267,6 +267,8 @@ export function Floor({ watch, more, floor, mine, mineKind, room, saver, onBack,
   const failed = (ref) => lost.failed(gone, ref);
   // One this phone may never play still opens, from the second time it failed: there is somebody behind it.
   const tap = (c) => { const no = failed(c.ref); if (no || waits(c)) load(c.ref); if (no ? lost.opens(gone, c.ref) : !waits(c)) onTile(c); };
+  const own = { ref: mine, kind: mineKind };
+  const [tiles, chips] = useNarrow(floor, [{ id: 'you', label: NARROW.danced, is: (c) => c.toYou }]);
   const src = (ref) => '/clip/' + encodeURIComponent(room) + '/' + ref;
   return (
     <div className="scr">
@@ -277,23 +279,27 @@ export function Floor({ watch, more, floor, mine, mineKind, room, saver, onBack,
         <div className="empty">
           <span className="h2">The floor's empty.</span>
           <span className="body muted">Five seconds of you, or one pose, gets it going.</span>
+          <TellWhen watch={watch} />
         </div>
       ) : null}
+      {chips}
       <div className="floor">
         {mine ? (
           <div className="tile" style={{ borderColor: 'var(--dance)' }}>
-            {failed(mine) ? <button type="button" className="btn-s" style={{ margin: 'auto' }} onClick={() => load(mine)}>{NOT_LOADED}</button> : <Media kind={mineKind} src={src(mine)} aria-label={mineKind === 'photo' ? 'Your pose, on the floor' : 'Your five seconds, on the floor'}
-              onError={() => lose(mine)} />}
+            {failed(mine) || (saver && waits(own)) ? null : <Media key={waits(own) ? 'held' : 'on'} kind={mineKind} held={waits(own)} src={src(mine)}
+              aria-label={mineKind === 'photo' ? 'Your pose, on the floor' : 'Your five seconds, on the floor'} onError={() => lose(mine)} />}
+            {failed(mine) || waits(own) ? <button type="button" className="tileplay" aria-label={failed(mine) ? FLOOR.lost : FLOOR.play} onClick={() => load(mine)}>{failed(mine) ? '↻' : '▶'}</button> : null}
             <span className="cap">
               <span className="small" style={{ color: 'var(--dance)', textAlign: 'left' }}>you · on the floor for an hour</span>
             </span>
           </div>
         ) : null}
-        {floor.map((c) => (
+        {tiles.map((c) => (
           <button key={c.ref} type="button" className={'tile' + (c.toYou ? ' to-you' : '')} onClick={() => tap(c)}
             aria-label={failed(c.ref) ? NOT_LOADED : c.toYou ? someone(c.band) + ' danced back to you' : someone(c.band)}>
             {failed(c.ref) ? null : <Media kind={c.kind} src={src(c.ref)} aria-hidden="true"
               onError={() => lose(c.ref)} />}
+            {failed(c.ref) || waits(c) ? <span className="tileplay" aria-hidden="true">{failed(c.ref) ? '↻' : '▶'}</span> : null}
             <span className="cap">
               <span className="dot" aria-hidden="true" style={{ '--c': 'var(--dance)', '--g': 'var(--dance-g)', width: 8, height: 8 }} />
               <span className="small" style={{ color: c.toYou ? 'var(--dance)' : '#fff', textAlign: 'left' }}>

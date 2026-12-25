@@ -77,6 +77,11 @@ export function Venue({ shows, lost = false, loading, chosen, invited = null, on
   const picked = sel ? all.find((s) => s.room === sel.room) || sel : null;
   const missing = !picked && qq.length > 0 && found.length === 0 && !loading && !lost;
 
+  // Someone's code named the venue: it is chosen once the list is here, and still theirs to change.
+  useEffect(() => {
+    const theirs = invited && shows.find((s) => s.room === invited);
+    if (theirs) setSel((was) => was || theirs);
+  }, [invited, shows]);
 
   // The nearest is chosen already, so one tap on THAT'S THE ONE joins it (spec §2).
   const nearest = near[0]?.room;

@@ -1,6 +1,6 @@
 import { isReadyReply } from '../relay/report-kinds.js';
 import { useEffect, useRef, useState } from 'react';
-import { HELP, LOW, NARROW, OTHERS, hueVars } from './copy.js';
+import { HELP, LOW, NARROW, OTHERS, WATCH, hueVars } from './copy.js';
 
 export const Icon = ({ name, size = 20, color, style }) => (
   <span aria-hidden="true" className="ms" style={{ fontSize: size, color, ...style }}>{name}</span>
@@ -46,6 +46,11 @@ export function Others({ shown, of, onOthers }) {
  * Returns [the rows to show, the chips or null].
  */
 const NARROW_FROM = 6;
+export function TellWhen({ watch }) {
+  if (!watch) return null;
+  return <button type="button" className="chip" style={{ marginTop: 10 }} aria-pressed={watch.on} onClick={watch.flip}>{watch.on ? WATCH.on : WATCH.ask}</button>;
+}
+
 export function useNarrow(rows, more = []) {
   const [by, setBy] = useState(null);
   const areas = [...new Set(rows.map((r) => r.band).filter(Boolean))].sort();

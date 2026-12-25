@@ -102,6 +102,25 @@ export const SEEN = {
   hide: 'HIDE ME NOW',
 };
 
+/** SAY HI, tried once with a partner the phone makes up (app/screens/Rehearse.jsx). */
+export const REHEARSE = {
+  row: 'Try it first, with nobody',
+  rowSub: 'one minute, on this phone only. see what a wave leads to.',
+  title: 'Try it first',
+  intro: ['You wave at somebody made up, and see what happens.', 'Nobody is told, and nobody sees you.'],
+  begin: 'START',
+  banner: 'PRACTICE: THIS PERSON IS NOT REAL',
+  partner: 'Your practice partner',
+  find: 'Look for the number',
+  findSub: ['You both go to the spot. Their phone or wristband shows the same number as yours.', 'When you are face to face, you both say so.'],
+  done: 'That is all of it.',
+  doneSub: ['For real, you can also move the time or the place, say you can’t make it, or finish with one tap.', 'You can block anyone, and they are not told.'],
+  no: 'And that is a no.',
+  noSub: ['You never see each other again tonight, and they are not told why.', 'You owe nobody a reason.'],
+  real: 'SAY HI FOR REAL, 15 MINUTES',
+  close: 'not now',
+};
+
 /** The menu (app/screens/Menu.jsx): everything that is not a card. */
 /** The app was updated while this page was open: said once, and never forced. */
 export const NEWER = { say: 'there is a newer version of the app. nothing you did tonight is lost.', load: 'LOAD IT' };
@@ -157,6 +176,15 @@ export const UNCLIP = {
   later: 'no signal. they go as soon as it is back, if you keep the app open.',
 };
 
+/** Your track on the wall, taken down again; and tonight's set list, folded for whoever wants no spoilers. */
+export const PICKED = {
+  drop: 'TAKE IT DOWN',
+  gone: 'your track is off the wall.',
+  later: 'no signal. your track goes from the wall as soon as it is back.',
+  unfold: 'SHOW TONIGHT’S SET LIST',
+  spoils: 'it may give the show away.',
+};
+
 /** LET'S GUESS, once an answer is in: said in words too, never by colour alone; and all of them again at the end. */
 export const ANSWERS = {
   right: 'the answer',
@@ -178,6 +206,11 @@ export const REACH = {
 
 export const CLIP_LATER = 'not sent yet: no signal. it goes when the signal is back, if you keep the app open.';
 
+/** Pronouns: asked for in ABOUT ME, shown to the people you matched with and to nobody else. */
+export const PRONOUN = {
+  title: 'My pronouns',
+};
+
 /** The page failed to draw (app/Guard.jsx): what stands there instead of nothing. */
 export const CRASH = {
   title: 'Something broke on this page.',
@@ -189,11 +222,40 @@ export const CRASH = {
   unsent: 'it did not get through. ask at the bar, the door or anyone in a staff shirt.',
 };
 
+/** On the floor: a clip that waits for a tap, or that did not load. */
+export const FLOOR = { play: 'Play your five seconds', lost: 'did not load. tap to try again' };
+
 export const PACKED = {
   title: 'It’s packed in here.',
   sub: 'the app holds only so many people at once, and this room is full. keep this open: it lets you in as soon as somebody leaves.',
   tonight: 'SEE MY NIGHT',
   venue: 'pick another venue',
+};
+
+/** The tracks most people here picked: counts only, from five up. */
+export const WANTED = {
+  title: 'MOST WANTED HERE',
+  count: (n) => n + ' people',
+  take: 'ME TOO',
+  yours: 'YOURS',
+};
+
+/** Four ways to begin, gentlest first. */
+export const START = {
+  title: 'How do you want to start?',
+  sub: 'nothing here is for good. you can change it with one tap.',
+  look: 'Just look around',
+  lookSub: 'no card, no light. nobody is shown you until you pick one.',
+  song: 'Let my song speak',
+  songSub: 'say what should open the show. people like the song, not a face.',
+  hi: 'Say hi for 15 minutes',
+  hiSub: 'then your card puts itself away.',
+  duo: 'I’m here with a friend',
+  duoSub: 'link your phones and meet people as two.',
+  busy: (n) => n + ' people are saying hi now',
+  close: 'not now',
+  again: 'Where to start',
+  againSub: 'the ways in, the quiet ones first.',
 };
 
 /** What a match is called on this phone: their name once you both said yes. */
@@ -224,6 +286,39 @@ export const TALK = {
   holdUpSub: 'tap anywhere to put it down',
 };
 
+/** Bringing someone else in: this app's address with tonight's venue in it, as a code or a link. */
+export const INVITE = {
+  title: 'Bring someone in',
+  sub: 'a code for the person next to you, or a link to send.',
+  how: 'they point their camera at this. nothing to install.',
+  code: 'QR code into the app',
+  opens: 'it opens on',
+  send: 'SEND THE LINK',
+  words: 'Come and play On The Beat with me tonight:',
+  nothing: 'it doesn’t say who sent it, and it doesn’t link the two of you.',
+  copied: 'copied. paste it to them.',
+  failed: 'your phone wouldn’t share it. show them the code.',
+  empty: 'BRING SOMEONE IN',
+};
+
+/** Telling a friend who is not here about a meeting: sent by the phone itself, and the other person is not named. */
+export const FRIEND = {
+  tell: 'TELL A FRIEND',
+  sub: 'sends a friend the time and place from your own phone. it doesn’t say who you are meeting.',
+  now: (venue, spot) => 'I’m at ' + venue + ', meeting someone new ' + spot + ' now. I’ll message you after. If I don’t, call me.',
+  at: (venue, spot, when) => 'I’m at ' + venue + ', meeting someone new ' + spot + ' at ' + when + '. I’ll message you after. If I don’t, call me.',
+  venue: 'a show',
+  copied: 'copied. paste it to a friend.',
+  failed: 'your phone wouldn’t share it. send them a message yourself.',
+};
+
+/** What helps you when you meet (relay/ways.js): ready lines, for the people you matched with. */
+export const HELPS = {
+  title: 'What helps you?',
+  sub: 'up to three, for tonight.',
+  theirs: (name) => 'Good to know about ' + name + ':',
+};
+
 /** The languages somebody speaks or signs (relay/ways.js TONGUES), by their own names. */
 export const TONGUE = {
   title: 'Languages you speak or sign',
@@ -232,8 +327,34 @@ export const TONGUE = {
   both: 'you both do',
 };
 
+/** How they will know you in a crowd: a few words only the people you met can read. */
+export const ABOUT = {
+  title: 'About me',
+  sub: 'only people you match with see this. leave out what you like.',
+  more: 'MORE ABOUT ME',
+  full: 'that is as many as fit. take one off first.',
+};
+
 /** A list too long to read: some of it at a time. */
 export const OTHERS = { line: (n, of) => 'showing ' + n + ' of ' + of + ' here', next: 'SHOW OTHERS' };
+
+/** Showing a card for a while only, and taking back what was not answered yet. */
+export const SHOW = {
+  title: 'show it for',
+  free: 'until I stop',
+  mins: (n) => n + ' min',
+  until: (at) => 'puts itself away at ' + at,
+  over: 'Your time is up, so your card put itself away.',
+  busy: (n) => n + ' people have this on now',
+  waved: 'TAKE BACK',
+  quiet: 'Wave quietly',
+  quietSub: 'they only find out if they wave at you too. then it’s a match.',
+  quietly: 'Waved quietly',
+  tell: 'LET THEM KNOW',
+  same: 'YOUR SONG TOO',
+  wavedLabel: 'Take your wave back',
+  askedLabel: 'Take your ask back',
+};
 
 /** Turning the band off and on, said where the band is talked about: the sheet, and How this works. */
 export const BAND_OFF = {
@@ -444,6 +565,13 @@ export const KEEPS = {
   sure: 'Delete everything on this phone?',
   sureSub: 'this can’t be undone.',
   yes: 'Yes, delete it all',
+};
+
+/** HOW I LIKE TO MEET: a page of its own in the menu; its switches are worded below, with the settings. */
+export const MEETING = {
+  title: 'How I like to meet',
+  sub: 'for every new meeting from now on.',
+  menu: 'between sets, somewhere quieter, step-free, or just the two of us.',
 };
 
 export const SETTINGS = {

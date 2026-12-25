@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { NARROW, actShort } from '../copy.js';
+import { NARROW, PICKED, WANTED, actShort } from '../copy.js';
 import { sameTrack } from '../lib/opener.js';
-import { Back, Icon, More, useNarrow } from '../ui.jsx';
+import { Back, Icon, More, TellWhen, useNarrow } from '../ui.jsx';
 import { someone } from '../copy.js';
 
 /** S6 — what should the opening track be? Only the track is ever shown. */
-export function Pick({ show, text, setText, onBack }) {
+export function Pick({ show, folded = false, text, setText, onBack }) {
+  const [seen, setSeen] = useState(!folded);
   const setlist = Array.isArray(show?.setlist) ? show.setlist : [];
   const artist = actShort(show?.act) === 'the band' ? '' : String(show?.act || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
   return (
@@ -16,7 +17,13 @@ export function Pick({ show, text, setText, onBack }) {
         <Icon name="queue_music" size={18} color="var(--song)" />
         <input value={text} onChange={(e) => setText(e.target.value.slice(0, 60))} placeholder="type any track" aria-label="Your opening track" enterKeyHint="done" />
       </div>
-      {setlist.length ? (
+      {setlist.length && !seen ? (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, marginTop: 22 }}>
+          <button type="button" className="btn-s" onClick={() => setSeen(true)}>{PICKED.unfold}</button>
+          <span className="small">{PICKED.spoils}</span>
+        </div>
+      ) : null}
+      {setlist.length && seen ? (
         <>
           <div className="label" style={{ margin: '22px 0 12px' }}>from tonight's set list</div>
           <div className="tracks">
@@ -55,8 +62,27 @@ function Opener({ opener }) {
   );
 }
 
+/** The tracks most people here picked, once enough did (relay/room.js mostWanted()). A tap makes one yours too. */
+function Wanted({ wanted, pick, onTake }) {
+  return (
+    <section className="wanted" aria-label={WANTED.title}>
+      <span className="micro">{WANTED.title}</span>
+      <ol>
+        {wanted.map((w) => (
+          <li key={w.track}>
+            <span className="body" translate="no">{w.track}</span>
+            <span className="small">{WANTED.count(w.n)}</span>
+            {sameTrack(w.track, pick) ? <span className="micro same">{WANTED.yours}</span>
+              : <button type="button" className="btn-s" onClick={() => onTake(w.track)}>{WANTED.take}</button>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** S7 — what everyone wants first. Like a track, not a face, and take it back if you like. */
-export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
+export function Wall({ watch, more, wanted = [], onTake, wall, pick, onDrop, opener, onBack, onChange, onLike, onMore }) {
   // A like is sent at once, and shown at once: the room's answer follows and replaces it.
   const [pending, setPending] = useState({});
   useEffect(() => setPending({}), [wall]);
@@ -80,6 +106,7 @@ export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
             <span className="micro" style={{ color: 'var(--song)' }}>your pick</span>
             <span className="h2" translate="no">{pick}</span>
           </span>
+          <button type="button" className="btn-s" style={{ padding: '0 10px', '--f': 'var(--text-2)' }} onClick={onDrop}>{PICKED.drop}</button>
           <button type="button" className="btn-s" style={{ padding: '0 14px', '--f': 'var(--text-2)' }} onClick={onChange}>CHANGE</button>
         </div>
       ) : (
@@ -89,10 +116,12 @@ export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
         </button>
       )}
       <div className="scroll">
+        {wanted.length && !opener ? <Wanted wanted={wanted} pick={pick} onTake={onTake} /> : null}
         {wall.length === 0 ? (
           <div className="empty">
             <span className="h2">No picks on the wall yet.</span>
             <span className="body muted">When someone here picks a track, it shows up — the track, never the person.</span>
+            <TellWhen watch={watch} />
           </div>
         ) : null}
         {chips}
@@ -117,6 +146,7 @@ export function Wall({ wall, pick, opener, onBack, onChange, onLike, onMore }) {
             </div>
           );
         })}
+        {more}
       </div>
     </div>
   );

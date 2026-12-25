@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cardOf } from '../relay/cards.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
-import { BAND_OFF, BLOCKED, CHECKIN, FINISH, GUIDE, HELP, HOW, HUE, JOIN, KEEPS, LEAVE, MEET, CLIP_LATER, PASSED, UNCLIP, LOW, MENU, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere } from './copy.js';
+import { ABOUT, BAND_OFF, BLOCKED, CHECKIN, FINISH, FRIEND, GUIDE, HELP, HOW, HUE, INVITE, JOIN, KEEPS, LEAVE, MEETING, MEET, CLIP_LATER, PASSED, PICKED, UNCLIP, LOW, MENU, PROMISES, REPORT, REPORTS, SEEN, SETTINGS, START, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
 import { battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
@@ -31,16 +31,22 @@ import { Pick, Wall } from './screens/Song.jsx';
 import { Quiz, Teams } from './screens/Guess.jsx';
 import { PHOTO_MAX } from './lib/pose.js';
 import { Camera, Floor } from './screens/Dance.jsx';
-import { Finish, Leaving, Match, Mate, Quiet, Thanks, Tonight } from './screens/Met.jsx';
+import { Finish, Leaving, Match, Mate, Packed, Quiet, Thanks, Tonight } from './screens/Met.jsx';
 import { Cta, Others, Sheet, focusHead } from './ui.jsx';
 import { talkFor, wroteToMe } from './lib/talk.js';
 import { firstScreen } from './lib/onboard.js';
 import { applyLooks } from './lib/looks.js';
 import { langNow, tr } from './i18n/index.js';
+import { inviteUrl, shareWords } from './lib/invite.js';
 import { Reports } from './screens/Reports.jsx';
 import { Menu } from './screens/Menu.jsx';
+import { Rehearse } from './screens/Rehearse.jsx';
+import { Invite } from './screens/Invite.jsx';
 import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
+import { Seen } from './screens/Seen.jsx';
+import { About, HowMeet } from './screens/About.jsx';
+import { Start } from './screens/Start.jsx';
 
 const SHOWS_AGAIN_MS = 5000;   // the venue list is asked for again this long after it failed
 const ONBOARDING = new Set(['splash', 'promises', 'venue', 'name']);
@@ -352,6 +358,7 @@ export default function App() {
     n.keep('sound', { t: 'sound', on: s.bandSound });
     n.keep('beat', { t: 'beat', on: s.bandBeat });
     n.keep('tongues', { t: 'tongues', list: s.tongues });
+    n.keep('pronoun', { t: 'pronoun', is: s.pronoun });
     n.keep('helpLow', { t: 'helpLow', on: s.helpLow });
     n.keep('noArea', { t: 'noArea', on: s.noArea });
     n.keep('staffed', { t: 'staffed', on: s.staffed });
@@ -361,6 +368,8 @@ export default function App() {
     n.keep('arm', { t: 'arm', intent: st.armed ?? null, seq });
     if (st.pick) n.keep('pick', { t: 'pick', track: st.pick });
     n.keep('passed', { t: 'passed', list: (st.passed ?? []).map((x) => x.handle) });
+    if (st.watch?.length) n.keep('watch', { t: 'watch', cards: st.watch });
+    if (st.ways?.length) n.keep('ways', { t: 'ways', list: st.ways });
     if (st.wristband) n.keep('pair', { t: 'pair', band: st.wristband, secret: st.bandSecret || '' });
     if (night.leaving) n.keep('leave', { t: 'leave' });
     // Tonight's blocks, said again: one made with no signal, in an app closed before it came back, never reached the relay,
@@ -1210,6 +1219,15 @@ export default function App() {
   const saveContact = (k) => saveCard(k).then((how) => {
     if (how === 'saved') say('saved as a contact card. open it to add them.');
   }).catch(() => say("couldn't make the card. their contact is still here."));
+  // The time and place of a meeting, for a friend who is not here: the words go through this phone's own share sheet, to
+  // whoever they pick there. The relay is told nothing, and the person they are meeting is not named.
+  const tellFriend = (m) => {
+    const at = m.meetAt > Date.now() ? hhmm(m.meetAt) : null;
+    const [venue, spot] = [show?.venue || FRIEND.venue, spotShort(m.spot)];
+    shareWords({ text: tr(at ? FRIEND.at(venue, spot, at) : FRIEND.now(venue, spot)) }).then((how) => {
+      if (how === 'copied') say(FRIEND.copied); else if (how === 'failed') say(FRIEND.failed);
+    });
+  };
   const tonightCard = (m) => ({ name: m.name, contact: m.contact, venue: show?.venue || '', night: store.tonightKey() });
 
   const keep = (m, on) => {
@@ -1443,10 +1461,32 @@ export default function App() {
     case 'splash': body = <Splash onNext={afterSplash} />; break;
     case 'promises': body = <Promises name={s.name} onIn={(name) => { update((p) => ({ ...p, promisesSeen: true, name })); justIn.current = true; setScreen('venue'); }} onHow={howSheet}
       lang={langNow()} onLang={(lang) => setLooks({ lang })} />; break;
+    case 'start': {
+      const begun = (then) => () => { setStack([]); setScreen('home'); then?.(); };
+      body = <Start cards={view.cards ?? []} busy={view.busy} onLook={begun()} onClose={begun()}
+        onSong={() => { setStack(['home']); go('pick'); }}
+        onHi={begun(() => { if (armed !== 'hi' && !arm('hi')) return; net.current?.send({ t: 'showFor', mins: 15 }); setCi(0); })}
+        onTry={() => { setStack(['home']); setScreen('rehearse'); }}
+        onDuo={() => { setStack(['home']); setScreen('duo'); }} />;
+      break;
+    }
+    case 'rehearse':
+      body = <Rehearse spot={(view.spots ?? [])[0] ?? 'by the bar'} pick={pick} onClose={() => { setStack([]); setScreen('home'); }}
+        onHi={() => { setStack([]); setScreen('home'); if (armed !== 'hi' && !arm('hi')) return; net.current?.send({ t: 'showFor', mins: 15 }); setCi(0); }} />;
+      break;
     case 'menu': body = <Menu groups={menuGroups()} onBack={back} help={inRoom ? { label: HELP.row, sub: team ? HELP.rowSub : REPORT.noTeamSub, onTap: helpSheet } : null} />; break;
     case 'reports':
       body = <Reports list={view.reported ?? []} blocked={inRoom ? night?.state?.blocked ?? [] : []} onUndo={unblock} passed={inRoom ? passed ?? [] : []} onUnpass={unpass} onBack={back} onAsk={team ? askSheet : null} onMore={(id, text) => { net.current?.send({ t: 'reportMore', id, text }); did(REPORTS.added); }} />;
       break;
+    case 'invite':
+      body = <Invite url={inviteUrl(location.origin, inRoom ? room : null, shows)} venue={inRoom && shows?.some((x) => x.room === room) ? show?.venue : ''} onBack={back}
+        onShare={() => shareWords({ text: tr(INVITE.words), url: inviteUrl(location.origin, inRoom ? room : null, shows) }).then((how) => {
+          if (how === 'copied') say(INVITE.copied); else if (how === 'failed') say(INVITE.failed);
+        })} />;
+      break;
+    case 'seen': body = <Seen view={view} pronoun={s.pronoun} tongues={s.tongues} ways={night?.state?.ways ?? []} onBack={back} onNotNow={notNow} onDropPick={dropPick} onUnclip={unclipSheet} />; break;
+    case 'about': body = <About {...about} onBack={back} />; break;
+    case 'howmeet': body = <HowMeet rows={meetRows} onBack={back} />; break;
     case 'venue':
       body = <Venue shows={shows || []} loading={shows === null} chosen={night && !night.left && !nearbyAsked ? show : null} onChoose={chooseShow}
         onBack={night?.show && !night.left && s.name ? () => setScreen('home') : null}
@@ -1481,12 +1521,13 @@ export default function App() {
         : <Beacon count={view.counts?.near ?? view.near.length} dim={dim} until={view.me?.until} onShowFor={showFor} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />;
       break;
     case 'near':
-      body = <Near near={steady(nearOrder.current, view.near)} offline={status === 'offline'} onBack={back}
-        onWave={(handle) => net.current?.send({ t: 'wave', handle })} onMore={personSheet} />;
+      body = <Near watch={watchFor('hi')} onInvite={() => go('invite')} pick={pick} more={more('near', view.near.length)} near={steady(nearOrder.current, view.near)} offline={status === 'offline'} onBack={back}
+        quietly={!!night?.state?.quietly} onQuietly={(on) => setNightState({ quietly: on })}
+        onWave={(handle, quietly) => net.current?.send({ t: 'wave', handle, ...(quietly ? { quietly: true } : {}) })} onTakeBack={(handle) => net.current?.send({ t: 'takeBack', card: 'hi', handle })} onMore={personSheet} />;
       break;
-    case 'pick': body = <Pick show={show} text={pickText} setText={setPickText} onBack={back} />; break;
+    case 'pick': body = <Pick show={show} folded={s.looks.noSpoil} text={pickText} setText={setPickText} onBack={back} />; break;
     case 'wall':
-      body = <Wall wall={view.wall} pick={pick} opener={opener} onBack={back} onChange={() => { setPickText(pick); go('pick'); }}
+      body = <Wall watch={watchFor('song')} more={more('wall', view.wall.length)} wall={view.wall} wanted={view.wanted} onTake={pickTrack} pick={pick} onDrop={dropPick} opener={opener} onBack={back} onChange={() => { setPickText(pick); go('pick'); }}
         onLike={(handle, on) => net.current?.send({ t: on ? 'like' : 'unlike', handle })} onMore={personSheet} />;
       break;
     case 'match':
@@ -1507,13 +1548,15 @@ export default function App() {
         onAnswer={(q, choice) => net.current?.send({ t: 'answer', q, choice })} onTeams={() => go('teams')} />;
       break;
     case 'teams':
-      body = <Teams teams={view.teams || []} score={view.quiz?.score} onBack={back}
-        onTeam={(handle) => net.current?.send({ t: 'team', handle })} onMore={personSheet} />;
+      body = <Teams watch={watchFor('guess')} more={more('teams', (view.teams || []).length)} teams={view.teams || []} score={view.quiz?.score} onBack={back}
+        onTeam={(handle) => net.current?.send({ t: 'team', handle })} onTakeBack={(handle) => net.current?.send({ t: 'takeBack', card: 'guess', handle })} onMore={personSheet} />;
       break;
     case 'mate':
       body = match ? (
         <Mate match={match} number={meetingOn(match, now.getTime()) ? match.number : null} held={!paired}
           talk={talkFor(view, match)} onNote={(text) => net.current?.send({ t: 'note', match: match.id, text, wroteAt: Date.now() })}
+          onSayMove={(yes) => net.current?.send({ t: 'moveSay', match: match.id, ask: match.move?.id, yes })}
+          talk={talkFor(view, match)} onNote={(text) => net.current?.send({ t: 'note', match: match.id, text })}
           onBack={back} onFound={() => sayFound(match)} onKeep={(on) => keep(match, on)} onTonight={() => go('tonight')}
           onSave={() => saveContact(tonightCard(match))}
           onMore={() => personSheet(match.id, matchName(match), true)} />
@@ -1534,9 +1577,18 @@ export default function App() {
     default: body = null;
   }
   if (!body) body = <div className="scr"><Cta plain onClick={() => setScreen('home')}>BACK TO TONIGHT</Cta></div>;
-  if (finishAsk && !['splash', 'promises', 'venue', 'name', 'pair', 'scan', 'leaving', 'guide'].includes(screen)) {
+  // The venue paused the app: over whatever needs other people. What is this person's own still opens.
+  const paused = !!view.paused && !['splash', 'promises', 'venue', 'name', 'scan', 'pair', 'duo', 'tonight', 'reports', 'recent', 'settings', 'about', 'howmeet', 'leaving', 'guide'].includes(screen);
+  if (paused) body = <PausedPage meeting={view.matches?.some((m) => !m.finishedAt && !m.foundAt)} help={helpShown} onHelp={helpSheet} onHelpOver={helpOver} onFriend={view.me?.duo && 'with' in view.me.duo ? () => go('duo') : null} />;
+  if (!paused && finishAsk && !['splash', 'promises', 'venue', 'name', 'pair', 'scan', 'leaving', 'guide'].includes(screen)) {
     body = <Thanks match={finishAsk} onYes={() => { sayFinish(finishAsk, 'yes'); say(FINISH.done); }} onNo={() => sayFinish(finishAsk, 'no')} />;
   }
+
+  // No space in the room: the door, over whatever needs the room. What is the phone's own still opens.
+  const packed = status === 'full' && !view.me && !['splash', 'promises', 'venue', 'name', 'scan', 'tonight', 'settings', 'about', 'howmeet', 'leaving'].includes(screen);
+  if (packed) body = <Packed help={helpShown} onHelp={helpSheet} onHelpOver={helpOver} onTonight={() => go('tonight')} onVenue={() => go('venue')} />;
+
+  shownNow.current = paused ? 'paused' : packed ? 'packed' : finishAsk ? 'thanks' : screen;
 
   return (
     <div className={'app' + (invisible ? ' quiet' : '')}>

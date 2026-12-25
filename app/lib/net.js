@@ -42,7 +42,7 @@ const FIRST_COUNTS = ['arm', 'invisible', 'pair', 'practice'];
  * hold lands before anything that changes the room. Then practice (the wristband guide), so a person
  * practising is hidden again before their card can show them.
  */
-export const SAID_ORDER = ['sound', 'beat', 'pair', 'practice', 'invisible', 'profile', 'pick', 'arm', 'leave'];
+export const SAID_ORDER = ['noArea', 'helpLow', 'sound', 'beat', 'calm', 'dimmer', 'slow', 'stepFree', 'quieter', 'staffed', 'justTwo', 'between', 'ways', 'pronoun', 'tongues', 'watch', 'passed', 'goBy', 'seen', 'tell', 'pair', 'practice', 'invisible', 'profile', 'pick', 'look', 'arm', 'leave'];
 
 /**
  * How long before trying again. A relay that restarts drops every phone in the same instant, and one small machine cannot

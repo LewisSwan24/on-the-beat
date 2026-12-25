@@ -11,7 +11,7 @@
 // the phone learned from the relay is never news to it (relay rule 3).
 
 import { CARDS } from '../../relay/cards.js';
-import { HUE } from '../copy.js';
+import { HUE, SHOW } from '../copy.js';
 
 /** Arriving on one of these arms its card, as the canvas does. */
 export const INTENT_OF = Object.fromEntries(CARDS.flatMap((c) => c.screens.map((screen) => [screen, c.id])));
@@ -24,6 +24,7 @@ export const FOLLOW_SAY = {
   off: 'Your wristband turned your card off',
   visible: 'Visible again, from your wristband',
   backOn: (intent) => 'Back on, from your wristband: ' + HUE[intent].label,
+  over: SHOW.over,
   away: 'You were away a while, so your card went off.',
   lost: 'That didn’t go through — tap again',
   changed: 'Something changed — check and tap again.',
@@ -78,6 +79,8 @@ export function follow(phone, view) {
   const toast = (text, unpair = false) => { out.toast = { text, unpair }; };
   if (me.fresh && phone.armed && !armed) {
     toast(FOLLOW_SAY.away);
+  } else if (me.by === 'timer') {
+    if (phone.armed && !armed) toast(FOLLOW_SAY.over);
   } else if (me.by === 'finish') {
     // A meeting finished put its card away: the meeting already said so, and no tap of this phone failed.
   } else if (me.by === 'staff' && invisible) {

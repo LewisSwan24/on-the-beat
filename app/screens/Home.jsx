@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FINISH_CARD, HUE, MENU, WHERE, deck as deckOf, hueVars } from '../copy.js';
+import { FINISH_CARD, HUE, MENU, SHOW, WHERE, deck as deckOf, hueVars } from '../copy.js';
 import { DEFAULT_TIMES, PHASES, hhmm, whereLine } from '../lib/phase.js';
 import { wrongLine } from '../lib/where.js';
 import { Icon } from '../ui.jsx';

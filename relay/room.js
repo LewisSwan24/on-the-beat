@@ -47,6 +47,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { trackKey } from './band.js';
 import { INTENTS } from './cards.js';
 import { kindOf, REPLY_MAX } from './report-kinds.js';
+import { pronounOf, tonguesOf, waysOf } from './ways.js';
 import { dealOf, quizHash } from './quiz.js';
 
 export { INTENTS };
@@ -214,6 +215,8 @@ export function createRoom({
   // 'a>b' -> its number: a waved at b (SAY HI). The number is the time it was made, and at least one past
   // the last wave b was sent, so a wristband that kept the number it last called for is called by the next.
   const waves = new Map();
+  // Of those, the quiet ones ('a>b'): b is not told, on any screen or wrist, unless b waves at a too, and then it is a match.
+  const quietWaves = new Set();
   const latest = new Map();   // id -> the number of the last wave they were sent; outlives leave()
   const likes = new Map();    // 'a>b' -> true: a liked b's pick (FIRST SONG?)
   const dances = new Map();   // 'a>b' -> clip ref: a danced back to b (LET'S DANCE!)
@@ -242,6 +245,12 @@ export function createRoom({
   const duoPoints = new Map(); // id -> the spot the two go to if they lose each other: the same under both ids
   const duoWords = new Map();  // id -> the last word they said to that friend: { word, at }
   const turns = new Map();    // id + '|' + list -> which of a long list a phone is sent: { ids, at }
+  const goBy = new Map();     // id -> when they mean to leave, said by themself and told to nobody else
+  const timers = new Map();   // id -> when the card they are showing puts itself away
+  const looks = new Map();    // id -> how the people they met will know them
+  const pronouns = new Map(); // id -> how they would like to be spoken of: for the people they matched with, said again by their phone
+  const tongues = new Map();  // id -> the languages they speak or sign: the same
+  const ways = new Map();     // id -> what helps them (ways.js): said by their phone at each join, and never written down
   const noteBy = new Map();
   let nextJoin = 1;
   // id -> what the room keeps of someone who left tonight: their last rev, so a
@@ -300,6 +309,7 @@ export function createRoom({
     for (const p of restore.people) people.set(p.id, { ...p, clip: floorOf(p.clip) });
     for (const [id, ids] of restore.blocks) blocks.set(id, new Set(ids));
     for (const [k, n] of restore.waves) waves.set(k, n);
+    for (const k of Array.isArray(restore.quietWaves) ? restore.quietWaves : []) if (waves.has(k)) quietWaves.add(k);
     for (const [id, n] of restore.latest) latest.set(id, n);
     for (const k of restore.likes) likes.set(k, true);
     // A dance back comes back as the yes it was, and with its clip only if its video did. A file from before clips
@@ -342,6 +352,7 @@ export function createRoom({
     plans = (Array.isArray(restore.plans) ? restore.plans : []).filter((x) => x && typeof x.text === 'string' && Number.isFinite(x.at));
     nextPlan = plans.reduce((n, x) => Math.max(n, Number(String(x.id).slice(1)) + 1 || n), 1);
     for (const [k, n] of Array.isArray(restore.taken) ? restore.taken : []) if (Number.isFinite(n)) taken.set(k, n);
+    for (const [id, until] of Array.isArray(restore.timers) ? restore.timers : []) if (Number.isFinite(until)) timers.set(id, until);
     for (const [id, at] of Array.isArray(restore.benched) ? restore.benched : []) if (typeof id === 'string') benched.set(id, at);
     // Answers are for the quiz they were given against: a corrected quiz starts everyone again.
     // And for the deal they were asked in: answers saved before deals, or with another size of deal, are in another order.
@@ -453,6 +464,10 @@ export function createRoom({
     stepFree.delete(id);
     staffedFor.delete(id);
     passes.delete(id);
+    watching.delete(id);
+    tongues.delete(id);
+    pronouns.delete(id);
+    ways.delete(id);
     // Their handles go with them: the ones they were shown, and everyone else's of them.
     ledger.held -= handles.get(id)?.size ?? 0;
     handles.delete(id);
@@ -471,11 +486,13 @@ export function createRoom({
     deals.delete(id);
     lastAnswer.delete(id);
     benched.delete(id);
+    timers.delete(id);
     for (const k of [...turns.keys()]) if (k.startsWith(id + '|')) turns.delete(k);
     blocks.delete(id);
     for (const ids of blocks.values()) ids.delete(id);
     const theirs = (k) => k.split('>').includes(id);
-    for (const map of [waves, likes, dances, teams]) for (const k of [...map.keys()]) if (theirs(k)) map.delete(k);
+    lookBy.delete(id);
+    for (const map of [waves, quietWaves, taken, likes, dances, teams]) for (const k of [...map.keys()]) if (theirs(k)) map.delete(k);
     for (const [k, m] of [...matches]) if (m.a === id || m.b === id) matches.delete(k);
     for (const [k, e] of [...ended]) if (e.a === id || e.b === id) ended.delete(k);
     for (const [k, j] of [...joins]) if (j.who === id || j.via === id || j.yes.includes(id)) joins.delete(k);
@@ -526,6 +543,39 @@ export function createRoom({
     changed(p, armed, armed ? false : p.invisible, by);
   }
 
+  /** Shows the card they have on for `mins` more, then puts it away by itself; 0 takes the time back. */
+  function showFor(id, mins) {
+    const p = people.get(id);
+    if (!p || !p.armed || p.invisible) return false;
+    if (mins === 0) return timers.delete(id);
+    if (!SHOW_FOR.includes(mins)) return false;
+    timers.set(id, now() + mins * 60_000);
+    return true;
+  }
+
+  /** How somebody would like to be spoken of, or null to say nothing. Only the people they matched with are told. */
+  function setPronoun(id, k) {
+    const next = pronounOf(k);
+    if (!people.has(id) || (pronouns.get(id) ?? null) === next) return false;
+    if (next) pronouns.set(id, next); else pronouns.delete(id);
+    return true;
+  }
+
+  /** Puts away the cards whose time is up. True when one went, so the relay pushes views. */
+  function endTimers() {
+    let ended = false;
+    for (const [id, until] of [...timers]) {
+      if (until > now()) continue;
+      timers.delete(id);
+      const p = people.get(id);
+      if (!p?.armed) continue;
+      p.was = null;
+      changed(p, null, p.invisible, 'timer');
+      ended = true;
+    }
+    return ended;
+  }
+
   /** Practice on (again, for PRACTICE_MS) or off. Only for someone here. */
   function setPractice(id, on) {
     if (!people.has(id)) return;
@@ -549,6 +599,7 @@ export function createRoom({
     if (!p) return;
     if (on) {
       if (!p.invisible) p.was = p.armed;
+      timers.delete(id);
       changed(p, null, true, by);
       // Hidden, they are let into no meeting and let nobody into theirs: their open asks end.
       endAsks((j) => j.who === id || inGroup(j.group).has(id));
@@ -768,6 +819,15 @@ export function createRoom({
     return true;
   }
 
+  /** What helps someone when they meet: for the people they matched with, until that meeting is finished. */
+  function setWays(id, list) {
+    if (!people.has(id)) return false;
+    const next = waysOf(list);
+    if (next.join() === (ways.get(id) ?? []).join()) return false;
+    if (next.length) ways.set(id, next); else ways.delete(id);
+    return true;
+  }
+
   /** Which languages someone speaks or signs, for the people they matched with. */
   function setTongues(id, list) {
     if (!people.has(id)) return false;
@@ -790,6 +850,14 @@ export function createRoom({
     return true;
   }
   const seenBand = (id) => (people.has(id) ? (noArea.has(id) ? BANDS[0] : people.get(id).band) : null);
+
+  /** TELL ME WHEN: someone wants to know when the first person is on these cards, whose lists were empty. Told to nobody. */
+  function setWatch(id, cards) {
+    if (!people.has(id) || !Array.isArray(cards)) return false;
+    const list = INTENTS.filter((c) => cards.includes(c));
+    if (list.length) watching.set(id, list); else watching.delete(id);
+    return true;
+  }
 
   /**
    * NOT FOR ME: the people someone took off their own lists, by the handles their phone knows them under. It takes them off
@@ -1018,7 +1086,7 @@ export function createRoom({
     hi: {
       yeses: waves,
       may: (viewer, t) => people.get(t).armed === 'hi',
-      take: (viewer, t) => {
+      take: (viewer, t, quietly) => {
         const k = viewer + '>' + t;
         // A second wave keeps the first one's number: it is not newer. One that was quiet and is not now is new to them.
         if (waves.has(k) && (quietly === true || !quietWaves.has(k))) return;
@@ -1030,9 +1098,13 @@ export function createRoom({
       },
       // Who is showing blue, as a band and at most a pick — and whether they waved at you.
       list: 'near',
-      rows: (id, others, row) => blueOf(id, others).map((p) => ({
-        ...row(p), pick: p.pick, waved: waves.has(id + '>' + p.id), wavedAtYou: waves.has(p.id + '>' + id),
-      })),
+      rows: (id, sees, row, b, some) => {
+        const mine = b.waved.from.get(id);
+        const yours = b.waved.to.get(id);
+        return some(blueOf(id, sees(b.hi)), (p) => mine?.has(p.id) || yours?.has(p.id)).map((p) => ({ ...row(p), pick: p.pick, waved: !!mine?.has(p.id), ...(quietWaves.has(id + '>' + p.id) ? { quietly: true } : {}), wavedAtYou: !!yours?.has(p.id),
+          // Waved both ways and met by it: takeBack would refuse. Not while a meeting is still asked to let one of them in.
+          ...(mine?.has(p.id) && yours?.has(p.id) && matches.has(pairKey(id, p.id)) ? { met: true } : {}) }));
+      },
     },
     // FIRST SONG?: a like, for an answer.
     song: {
@@ -1091,12 +1163,29 @@ export function createRoom({
     return matchIfMutual((k) => play.yeses.has(k), viewer, t, card);
   }
 
-  const wave = (viewer, h) => yes('hi', viewer, h);
+  const wave = (viewer, h, quietly = false) => yes('hi', viewer, h, quietly === true);
+
+  /** A wave, or an ask to team up, taken back before it was returned. Once it is a match, it is one. */
+  function takeBack(viewer, h, card) {
+    const yeses = { hi: waves, guess: teams }[card];
+    const t = resolve(viewer, h);
+    if (!yeses || !t || matches.has(pairKey(viewer, t)) || !yeses.has(viewer + '>' + t)) return false;
+    // A quiet one taken back was never seen, so it leaves no number behind.
+    if (card === 'hi' && !quietWaves.delete(viewer + '>' + t)) taken.set(viewer + '>' + t, waves.get(viewer + '>' + t));
+    yeses.delete(viewer + '>' + t);
+    for (const j of joins.values()) {
+      if (j.state === 'open' && j.intent === card && [j.who, j.via].includes(viewer) && [j.who, j.via].includes(t)) {
+        j.state = 'no';
+        j.doneAt = now();
+      }
+    }
+    return true;
+  }
 
   /** Has the person behind this handle waved at the viewer? */
   function wavedAtYou(viewer, h) {
     const t = resolve(viewer, h);
-    return !!t && waves.has(t + '>' + viewer);
+    return !!t && waves.has(t + '>' + viewer) && !quietWaves.has(t + '>' + viewer);
   }
 
   const like = (viewer, h) => yes('song', viewer, h);
@@ -1689,6 +1778,21 @@ export function createRoom({
   };
 
   /**
+   * The tracks most picked by the people showing, WANTED_MAX at most: { track, n }, as the first of them wrote it. Only
+   * from FEW people up, as every count here: under that, the wall itself says all there is, and a count could give away
+   * somebody a viewer is not shown.
+   */
+  function mostWanted(picked) {
+    const by = new Map();
+    for (const p of picked) {
+      const k = trackKey(p.pick);
+      if (!k) continue;
+      if (by.has(k)) by.get(k).n += 1; else by.set(k, { track: p.pick, n: 1 });
+    }
+    return [...by.values()].filter((x) => x.n >= FEW).sort((a, b) => b.n - a.n).slice(0, WANTED_MAX);
+  }
+
+  /**
    * What every view of one push is made from, worked out once for all of them: who is showing, who is on each card, each
    * card's yeses by person, and the matches by person and by meeting. A view used to look all of it up again by walking the
    * whole room, and a push is as many views as there are people. Good only until something changes: a push makes its own.
@@ -1767,8 +1871,8 @@ export function createRoom({
 
   /** Has this person's band reported in the last HEARD_MS? */
   const listens = (id) => listening.has(id) && now() - listening.get(id).at <= HEARD_MS;
-  /** Listed whatever the bands say: a wave either way, or a match tonight. */
-  const bound = (a, b) => waves.has(a + '>' + b) || waves.has(b + '>' + a) || matches.has(pairKey(a, b));
+  /** Listed for `a` whatever the bands say: a wave either way that `a` knows of, or a match tonight. */
+  const bound = (a, b) => waves.has(a + '>' + b) || (waves.has(b + '>' + a) && !quietWaves.has(b + '>' + a)) || matches.has(pairKey(a, b));
 
   /**
    * Hidden from a viewer only on evidence: both bands listening, on one
@@ -1910,6 +2014,9 @@ export function createRoom({
       // How long each list is, when a phone is sent only some of it; and how many others called the opener.
       counts,
       calledToo: opener ? sees(b.picked).filter((p) => trackKey(p.pick) === trackKey(opener.track)).length : 0,
+      // How many people each card has on it, for someone deciding: never under FEW, so it points at nobody.
+      busy: b.busy,
+      wanted: b.wanted,
       // The cards open here tonight, in their order: the ones a phone lays out and a person may arm.
       cards: INTENTS.filter((c) => !isClosed(c)),
       // Shown greyed beside them, never armed: LET'S GUESS where there are no questions. A card the staff closed is not.
@@ -1990,6 +2097,7 @@ export function createRoom({
       people: [...people.values()].map((p) => ({ ...p })),
       blocks: [...blocks].map(([id, ids]) => [id, [...ids]]),
       waves: [...waves],
+      quietWaves: [...quietWaves],
       latest: [...latest],
       likes: [...likes.keys()],
       dances: [...dances.keys()],
@@ -2020,7 +2128,7 @@ export function createRoom({
   }
 
   return {
-    others,
+    showFor, endTimers, takeBack, others,
     finish, admit, note, askMove, answerMove, setLook,
     join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, unblock, knows, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
     /** The opener as staff named it ({ track, at }), or null. */
@@ -2032,7 +2140,7 @@ export function createRoom({
     /** The cards staff closed tonight ({ cards, at }), or null while every card is open. */
     closed: () => (closed ? { cards: [...closed.cards], at: closed.at } : null),
     setClosed,
-    unclip, setPassed, setStaffed,
+    setPronoun, unclip, setPassed, setStaffed,
     setHelpLow, asksLow: (id) => helpLow.has(id),
     helpOver, helpWaiting, noteOn, replyTo, reportMore, callOff, markComing, takeOn, bench, pulse,
     isBenched: (id) => benched.has(id),

@@ -7,6 +7,7 @@ import { FOUND_MINE, foundBoth, metCount, metItem } from '../lib/found.js';
 import { PHASES, hhmm, phaseOf, timesOf } from '../lib/phase.js';
 import { tonightKey } from '../lib/store.js';
 import { Back, Cta, Ghost, HelpLine, Icon, More, Pill } from '../ui.jsx';
+import { PRONOUNS } from '../../relay/ways.js';
 import { HoldUp, Talk } from './Talk.jsx';
 
 /** S8 — you both said yes. Now a name, and where to meet. */
@@ -39,6 +40,7 @@ export function Match({ match, number, held, onMyWay, onNotThis, onPick }) {
       ) : null}
       <div className="match" style={hueVars(match.intent)}>
         <div className="h2">{match.with?.length ? 'You all said yes.' : 'You both said yes.'}</div>
+        {PRONOUNS[match.pronoun] ? <div className="small" style={{ marginTop: 4 }}><span translate="no">{name}</span> · <span>{PRONOUNS[match.pronoun]}</span></div> : null}
         {alsoLine(match) ? <div className="small" style={{ marginTop: 4 }}>{alsoLine(match)}</div> : null}
         {match.intent === 'guess' ? (
           <div className="pair">
@@ -103,7 +105,7 @@ function SaveCard({ onSave, label, contact }) {
   );
 }
 
-export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKeep, onTonight, onSave, onNote }) {
+export function Mate({ match, number, held, talk, show, spots, easy, quieter, staffed, about, onAskMove, onFriend, onWay, onThere, waited, onCant, onSayMove, onBack, onMore, onFound, onKeep, onTonight, onSave, onNote, onAgain, onWords }) {
   const name = matchName(match);
   const hue = HUE[match.intent] || HUE.hi;
   const [up, setUp] = useState(false);
@@ -117,7 +119,8 @@ export function Mate({ match, number, held, talk, onBack, onMore, onFound, onKee
       <div className="mate">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="dot" aria-hidden="true" style={{ width: 10, height: 10, '--c': hue.c, '--g': hue.g }} />
-          <span className="h1">{name}</span>
+          <h1 className="h1">{name}</h1>
+          {PRONOUNS[match.pronoun] ? <span className="small">{PRONOUNS[match.pronoun]}</span> : null}
         </div>
         {match.pick ? <div style={{ marginTop: 16 }}><Pill track={match.pick} /></div> : null}
         <div className="small" style={{ marginTop: 16, color: hue.c }}>{hue.label}</div>

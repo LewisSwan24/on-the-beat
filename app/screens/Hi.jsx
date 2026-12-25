@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
-import { NARROW } from '../copy.js';
+import { INVITE, NARROW, SHOW } from '../copy.js';
 import { holdScreen } from '../lib/device.js';
 import { sameTrack } from '../lib/opener.js';
 import { WAVED_LINE } from '../lib/waved.js';
-import { Back, Icon, More, Pill, useNarrow } from '../ui.jsx';
+import { Back, Icon, More, Pill, TellWhen, useNarrow } from '../ui.jsx';
 import { BandFace } from './Band.jsx';
+import { ShowFor } from './Home.jsx';
 import { someone } from '../copy.js';
 
 /** S4 — the phone is the light. Blue means hello. */
-export function Beacon({ count, dim, onStop }) {
+export function Beacon({ count, dim, onStop, until, onShowFor }) {
   useEffect(() => holdScreen(), []);
   return (
     <div className="beacon">
@@ -35,6 +36,7 @@ export function Beacon({ count, dim, onStop }) {
             <span className="lede" aria-live="polite">{count} {count === 1 ? 'other' : 'others'} saying hi near you</span>
           </div>
         )}
+        <ShowFor until={until} onPick={onShowFor} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <span className="small">This keeps the screen bright.</span>
           <button type="button" className="ghost" style={{ width: 'auto', height: 44, padding: '0 4px' }} onClick={onStop}>Stop saying hi</button>
@@ -45,7 +47,7 @@ export function Beacon({ count, dim, onStop }) {
 }
 
 /** S4, paired — the wristband is the light, and the phone goes back in the pocket. */
-export function WristBeacon({ count, onStop }) {
+export function WristBeacon({ count, onStop, until, onShowFor }) {
   return (
     <div className="scr tall" style={{ alignItems: 'center', textAlign: 'center' }}>
       <h1 className="h1">Your wristband is your light.</h1>
@@ -64,6 +66,7 @@ export function WristBeacon({ count, onStop }) {
         ) : (
           <span className="lede" aria-live="polite">{count} {count === 1 ? 'other' : 'others'} saying hi near you</span>
         )}
+        <ShowFor until={until} onPick={onShowFor} />
         <button type="button" className="ghost" style={{ width: 'auto', height: 44, alignSelf: 'flex-end' }} onClick={onStop}>Stop saying hi</button>
       </div>
     </div>
@@ -90,16 +93,30 @@ export function Near({ watch, more, near, pick, offline, quietly, onQuietly, onB
         </div>
       ) : null}
       <span className="small" style={{ marginBottom: 14 }}>nobody is named until you both say yes.</span>
+      {near.length ? (
+        <div className="set-toggle quietly">
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span className="body">{SHOW.quiet}</span>
+            <span className="small">{SHOW.quietSub}</span>
+          </span>
+          <button type="button" className="switch" role="switch" aria-checked={quietly} aria-label={SHOW.quiet} onClick={() => onQuietly(!quietly)}>
+            <span className="rail"><span className="knob" /></span>
+          </button>
+        </div>
+      ) : null}
       {chips}
       <div className="scroll">
         {near.length === 0 ? (
           <div className="empty">
             <span className="h2">Nobody's saying hi yet.</span>
             <span className="body muted">When someone near you shows blue, they'll be here.</span>
+            <TellWhen watch={watch} />
+            {onInvite ? <button type="button" className="chip" style={{ marginTop: 10 }} onClick={onInvite}>{INVITE.empty}</button> : null}
           </div>
         ) : null}
-        {near.map((p) => {
-          const label = p.waved ? WAVED_LINE : p.wavedAtYou ? someone(p.band) + ' waved at you' : someone(p.band);
+        {rows.map((p) => {
+          const both = !!p.met;   // settled: nothing left to be told, and no wave to take back
+          const label = both ? 'You both said yes.' : p.quietly ? SHOW.quietly : p.waved ? WAVED_LINE : p.wavedAtYou ? whoIs(p) + ' waved at you' : whoIs(p);
           return (
             <div key={p.handle} className="row" style={p.wavedAtYou && !p.waved ? { borderColor: 'var(--hi)' } : undefined}>
               <div className="person">
@@ -113,6 +130,12 @@ export function Near({ watch, more, near, pick, offline, quietly, onQuietly, onB
                   style={p.waved ? { '--c': 'var(--line-2)', '--f': 'var(--text-3)' } : { '--c': 'var(--hi)', '--f': 'var(--hi)' }}>
                   {p.waved ? 'WAVED' : p.wavedAtYou ? 'WAVE BACK' : 'WAVE'}
                 </button>
+                {p.quietly && !both ? <button type="button" className="btn-s" onClick={() => onWave(p.handle, false)}>{SHOW.tell}</button> : null}
+                {both ? null : <button type="button" className="btn-s" aria-label={p.waved ? SHOW.wavedLabel : undefined}
+                  onClick={() => (p.waved ? onTakeBack(p.handle) : onWave(p.handle, quietly))}
+                  style={p.waved ? { '--c': 'var(--line)', '--f': 'var(--text-2)' } : { '--c': 'var(--hi)', '--f': 'var(--hi)' }}>
+                  {p.waved ? SHOW.waved : p.wavedAtYou ? 'WAVE BACK' : 'WAVE'}
+                </button>}
               </div>
             </div>
           );
