@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { someone } from '../copy.js';
+import { UNCLIP, someone } from '../copy.js';
 import { clipType } from '../lib/device.js';
 import { PHOTO_QUALITY, PHOTO_SIDE, POSES, isJpeg, nextPose } from '../lib/pose.js';
 import { Back, Cta, Ghost, Pill } from '../ui.jsx';
@@ -215,7 +215,7 @@ function Media({ kind, ...rest }) {
 }
 
 /** S10 — the floor: five seconds or a pose each, and one sent to you comes first. */
-export function Floor({ floor, mine, mineKind, room, onBack, onTile }) {
+export function Floor({ floor, mine, mineKind, room, onBack, onTile, onUnclip }) {
   const [gone, setGone] = useState({});
   const tiles = floor.filter((c) => !gone[c.ref]);
   const src = (ref) => '/clip/' + encodeURIComponent(room) + '/' + ref;
@@ -254,6 +254,7 @@ export function Floor({ floor, mine, mineKind, room, onBack, onTile }) {
           </button>
         ))}
       </div>
+      {onUnclip ? <button type="button" className="ghost" style={{ marginTop: 12 }} onClick={onUnclip}>{UNCLIP.open}</button> : null}
     </div>
   );
 }

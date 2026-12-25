@@ -176,6 +176,15 @@ export const LEAVE = {
   row: 'I’ve left',
 };
 
+export const UNCLIP = {
+  open: 'TAKE MINE BACK',
+  title: 'Take your dances and poses back?',
+  sub: 'they go from the floor, and from anyone you sent one straight to. whoever already saw it has seen it. people you matched with stay.',
+  yes: 'TAKE THEM BACK',
+  done: 'gone. nobody can open them now.',
+  later: 'no signal. they go as soon as it is back, if you keep the app open.',
+};
+
 export const REPORT = {
   goes: 'goes to the venue team, with the time and the room.',
   sent: 'reported. the venue team has it.',

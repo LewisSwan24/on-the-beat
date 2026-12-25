@@ -641,6 +641,26 @@ export function createRoom({
     return true;
   }
 
+  /**
+   * Somebody takes back every dance of theirs: off the floor, and from whoever they sent one straight to, where the yes
+   * that came with it goes too, with any ask to join a meeting it made. A match it already made stays. True when there was anything to take back.
+   */
+  function unclip(id) {
+    const p = people.get(id);
+    if (!p) return false;
+    let any = !!p.clip;
+    p.clip = null;
+    for (const k of [...dances.keys()]) {
+      if (!k.startsWith(id + '>')) continue;
+      const t = k.slice(id.length + 1);
+      dances.delete(k);
+      any = true;
+      // As a like taken back does (unlike()): nobody is let into a meeting on a yes no longer given.
+      endAsks((j) => j.intent === 'dance' && [j.who, j.via].includes(id) && [j.who, j.via].includes(t));
+    }
+    return any;
+  }
+
   // ---------- meetings, of two and of more ----------
   //
   // A meeting is pairs: a group is the pairs that share its id (a pair's own id, for the first two), one number and
@@ -1269,7 +1289,7 @@ export function createRoom({
     const row = (p) => ({ handle: handle(id, p.id), band: p.band });
     return {
       me: {
-        armed: me.armed, invisible: me.invisible, was: me.invisible ? comeBackTo(me) : null, practice: practises(id), pick: me.pick, band: me.band, name: me.name, clip: me.clip?.ref ?? null, clipKind: me.clip ? clipKind(me.clip.ref) : null,
+        armed: me.armed, invisible: me.invisible, was: me.invisible ? comeBackTo(me) : null, practice: practises(id), pick: me.pick, band: me.band, name: me.name, clip: me.clip?.ref ?? null, ...([...dances.keys()].some((k) => k.startsWith(id + '>')) ? { sentBack: true } : {}), clipKind: me.clip ? clipKind(me.clip.ref) : null,
         rev: me.rev, seq: me.seq, by: me.by, fresh: me.by === 'relay',
       },
       // Each card's list: near, wall and floor (plays, above).
@@ -1380,6 +1400,7 @@ export function createRoom({
 
   return {
     finish, admit, note,
+    unclip,
     join, leave, forgetPerson, forgetLeft, setProfile, arm, setInvisible, setPractice, sweepPractice, fromPhone, pick, postClip, setOpener, setNotice, setTimes, letGo,
     /** The opener as staff named it ({ track, at }), or null. */
     opener: () => (opener ? { ...opener } : null),
