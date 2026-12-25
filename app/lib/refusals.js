@@ -7,6 +7,8 @@ const SAY = {
   'clip refused': "that didn't go. they may have left, or gone quiet.",
   'clip too fast': 'one at a time. give it a few seconds before the next clip.',
   'report refused': 'too many reports just now. please tell a member of staff.',
+  // Said by this phone itself (lib/net.js).
+  'note too old': 'what you wrote with no signal was too old to send. write it again if it still holds.',
   // A venue card fill (docs/superpowers/specs/2026-10-13-venue-cards-design.md §3).
   ...Object.fromEntries(['taken', 'limit', 'full', 'listed', 'bad'].map((why) => ['fill ' + why, WHERE[why]])),
 };
