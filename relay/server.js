@@ -422,16 +422,32 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       r.pushedAt = Date.now();
       if (closing) return;
       const began = pushClock();
-      pushNow(r);
+      safely('push', () => pushNow(r));
       const spent = pushClock() - began;
       r.pushCost = r.pushCost === undefined ? spent : (r.pushCost + spent) / 2;
     }, Math.max(0, (r.pushedAt ?? 0) + gap - Date.now()));
   }
 
+  /**
+   * Work nobody's message asked for: a timer's, or one person's share of it. An error in a timer would end the relay for
+   * everyone, so if it throws, that piece is lost and the rest goes on. Said in the log once a minute for each kind of work,
+   * with where it happened and nothing of whose it was.
+   */
+  const lastFailed = new Map();
+  function safely(what, work) {
+    try { work(); } catch (e) {
+      const t = Date.now();
+      if (t - (lastFailed.get(what) ?? -Infinity) < 60_000) return;
+      lastFailed.set(what, t);
+      const at = /[\w.-]+\.js:\d+/.exec(String(e?.stack ?? ''))?.[0];
+      console.log('timer: ' + what + ' threw (' + (e?.code || e?.name || 'unknown') + (at ? ' at ' + at : '') + ')');
+    }
+  }
+
   function pushNow(r) {
-    for (const ws of r.sockets) {
+    for (const ws of r.sockets) safely('view', () => {
       const view = r.room.viewFor(ws.me);
-      if (!view) continue;
+      if (!view) return;
       const b = bandOf(r.key, ws.me);
       // Its own field: me.band is where in the room they are.
       view.me.wristband = b ? { battery: b.battery, live: !!b.ws, off: !b.ws && !!b.off } : null;
@@ -443,8 +459,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       for (const c of view.floor) c.ref = addressed(c.ref, ws.me);
       const text = JSON.stringify({ t: 'view', view });
       if (text !== ws.lastView) { ws.lastView = text; ws.send(text); }
-    }
-    for (const b of bands.values()) if (b.key === r.key || b.pending?.key === r.key) showBand(b);
+    });
+    for (const b of bands.values()) if (b.key === r.key || b.pending?.key === r.key) safely('band', () => showBand(b));
     reportsTo(r);
     saidTo(r);
   }
@@ -467,7 +483,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     // A relay that is shutting down starts no grace period: close() has
     // already cleared them, and a new one would hold the process open.
     if (closing || !r.room.has(me)) return;
-    r.left.set(me, setTimeout(() => { r.left.delete(me); leaveRoom(r, me); }, graceMs));
+    r.left.set(me, setTimeout(() => { r.left.delete(me); safely('leaving', () => leaveRoom(r, me)); }, graceMs));
   }
 
   function stopGrace(r, me) {
@@ -1126,7 +1142,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     alerts.set(key, w);
     w.timer = setTimeout(() => {
       alerts.delete(key);
-      if (w.again && openAt(key) > 0) pushAll(key);
+      safely('alert', () => { if (w.again && openAt(key) > 0) pushAll(key); });
     }, pushEveryMs);
     const held = subscribed(key);
     if (!held.length) return;
@@ -1478,7 +1494,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         ws.terminate();
       }
     });
-    ws.on('close', () => {
+    ws.on('close', () => safely('close', () => {
       if (ws.staff) {
         const sr = rooms.get(ws.staff.key);
         if (sr) {
@@ -1505,7 +1521,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       r.sockets.delete(ws);
       if (phoneOf(r, ws.me) || bandOf(r.key, ws.me)?.ws) return;
       startGrace(r, ws.me);
-    });
+    }));
   });
 
   const beat = setInterval(() => {
@@ -1517,16 +1533,16 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   }, PING_MS);
 
   // An hour on the floor, then gone — from the floor and from memory.
-  const sweep = setInterval(() => expire(now()), 60_000);
+  const sweep = setInterval(() => safely('sweep', () => expire(now())), 60_000);
   // A pairing check that timed out, and every wristband's face, once a second.
   function tickBands(at = now()) {
-    for (const b of [...bands.values()]) if (b.pending && at >= b.pending.until) dropPending(b, 'timeout');
-    for (const b of bands.values()) showBand(b, at);
+    for (const b of [...bands.values()]) if (b.pending && at >= b.pending.until) safely('pairing', () => dropPending(b, 'timeout'));
+    for (const b of bands.values()) safely('band', () => showBand(b, at));
   }
   const lights = setInterval(() => tickBands(), lightsEveryMs);
   // Who is near whom, worked out in each room; only the views that changed are sent (push).
   function tickNear() {
-    for (const r of rooms.values()) if (r.room.nearTick()) push(r);
+    for (const r of rooms.values()) safely('near', () => { if (r.room.nearTick()) push(r); });
   }
   const nearly = setInterval(() => tickNear(), NEAR_TICK_MS);
   // The relay's own load, said every loadEveryMs while anyone is on it (relay/load.js): counts and sizes, no names. The
@@ -1550,7 +1566,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     }
     if (phones || staff || live) loadSay(formatLoad({ phones, bands: live, staff, venues: venues.size, ...sample, clips: clipBytes() }));
   }
-  const loading = meter ? setInterval(reportLoad, loadEveryMs) : null;
+  const loading = meter ? setInterval(() => safely('load', reportLoad), loadEveryMs) : null;
   // A venue with nobody in it, nobody in its grace window, no staff signed in, no clip still loading
   // and no wristband still worn holds nothing — so it is let go, or a long-lived
   // relay would keep a room object for every venue anyone ever typed.
@@ -1835,7 +1851,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   }
 
   // Every saveEveryMs, written if it changed: an idle relay writes nothing.
-  const keeper = store ? setInterval(() => save(), saveEveryMs) : null;
+  const keeper = store ? setInterval(() => safely('save', () => save()), saveEveryMs) : null;
 
   if (saved) restoreNight(saved);
   clearClips();
