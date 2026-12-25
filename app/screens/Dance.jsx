@@ -3,6 +3,7 @@ import { UNCLIP, someone } from '../copy.js';
 import { clipType } from '../lib/device.js';
 import { PHOTO_QUALITY, PHOTO_SIDE, POSES, isJpeg, nextPose } from '../lib/pose.js';
 import { Back, Cta, Ghost, Pill } from '../ui.jsx';
+import * as lost from '../lib/lost.js';
 
 const CLIP_MS = 5000;
 
@@ -214,41 +215,53 @@ function Media({ kind, ...rest }) {
     : <video {...rest} muted loop autoPlay playsInline />;
 }
 
+const NOT_LOADED = 'did not load. tap to try again';
+
 /** S10 — the floor: five seconds or a pose each, and one sent to you comes first. */
 export function Floor({ floor, mine, mineKind, room, onBack, onTile, onUnclip }) {
   const [gone, setGone] = useState({});
-  const tiles = floor.filter((c) => !gone[c.ref]);
+  // A clip that did not load stays on the floor, and a tap or the signal coming back asks for it again (lib/lost.js): one whose
+  // hour is over is taken off by the relay, not here.
+  const lose = (ref) => setGone((x) => lost.lose(x, ref));
+  const load = (ref) => setGone((x) => lost.load(x, ref));
+  const failed = (ref) => lost.failed(gone, ref);
+  const tap = (c) => { if (failed(c.ref)) load(c.ref); if (lost.opens(gone, c.ref)) onTile(c); };
+  useEffect(() => {
+    const again = () => setGone({});
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, []);
   const src = (ref) => '/clip/' + encodeURIComponent(room) + '/' + ref;
   return (
     <div className="scr">
       <Back onClick={onBack} />
       <h1 className="h1" style={{ margin: '6px 0 4px' }}>The floor</h1>
       <span className="small" style={{ marginBottom: 14 }}>five seconds each, or a pose. no sound needed.</span>
-      {tiles.length === 0 && !mine ? (
+      {floor.length === 0 && !mine ? (
         <div className="empty">
           <span className="h2">The floor's empty.</span>
           <span className="body muted">Five seconds of you, or one pose, gets it going.</span>
         </div>
       ) : null}
       <div className="floor">
-        {mine && !gone[mine] ? (
+        {mine ? (
           <div className="tile" style={{ borderColor: 'var(--dance)' }}>
-            <Media kind={mineKind} src={src(mine)} aria-label={mineKind === 'photo' ? 'Your pose, on the floor' : 'Your five seconds, on the floor'}
-              onError={() => setGone((g) => ({ ...g, [mine]: true }))} />
+            {failed(mine) ? <button type="button" className="btn-s" style={{ margin: 'auto' }} onClick={() => load(mine)}>{NOT_LOADED}</button> : <Media kind={mineKind} src={src(mine)} aria-label={mineKind === 'photo' ? 'Your pose, on the floor' : 'Your five seconds, on the floor'}
+              onError={() => lose(mine)} />}
             <span className="cap">
               <span className="small" style={{ color: 'var(--dance)', textAlign: 'left' }}>you · on the floor for an hour</span>
             </span>
           </div>
         ) : null}
-        {tiles.map((c) => (
-          <button key={c.ref} type="button" className={'tile' + (c.toYou ? ' to-you' : '')} onClick={() => onTile(c)}
-            aria-label={c.toYou ? someone(c.band) + ' danced back to you' : someone(c.band)}>
-            <Media kind={c.kind} src={src(c.ref)} aria-hidden="true"
-              onError={() => setGone((g) => ({ ...g, [c.ref]: true }))} />
+        {floor.map((c) => (
+          <button key={c.ref} type="button" className={'tile' + (c.toYou ? ' to-you' : '')} onClick={() => tap(c)}
+            aria-label={failed(c.ref) ? NOT_LOADED : c.toYou ? someone(c.band) + ' danced back to you' : someone(c.band)}>
+            {failed(c.ref) ? null : <Media kind={c.kind} src={src(c.ref)} aria-hidden="true"
+              onError={() => lose(c.ref)} />}
             <span className="cap">
               <span className="dot" aria-hidden="true" style={{ '--c': 'var(--dance)', '--g': 'var(--dance-g)', width: 8, height: 8 }} />
               <span className="small" style={{ color: c.toYou ? 'var(--dance)' : '#fff', textAlign: 'left' }}>
-                {c.toYou ? 'danced back to you' : c.dancedBack ? 'you danced back' : someone(c.band)}
+                {failed(c.ref) ? NOT_LOADED : c.toYou ? 'danced back to you' : c.dancedBack ? 'you danced back' : someone(c.band)}
               </span>
             </span>
           </button>
