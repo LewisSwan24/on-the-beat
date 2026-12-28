@@ -76,3 +76,11 @@ test('a tap on it focuses an open staff window, or opens /staff', async () => {
 test('it keeps nothing: the staff page stays live or nothing', () => {
   assert.equal(worker().listeners.fetch, undefined);
 });
+
+test('a device that reads the page in Chinese is told in Chinese, and an odd language in English', async () => {
+  const w = worker();
+  await w.push({ venue: 'A hall', help: 1, lang: 'zh' });
+  await w.push({ venue: 'A hall', open: 2, lang: 'hant' });
+  await w.push({ venue: 'A hall', help: 1, lang: 'constructor' });
+  assert.deepEqual(w.shown.map((n) => n.title), ['有人求助 · A hall', '新舉報 · A hall', 'Someone needs help · A hall']);
+});

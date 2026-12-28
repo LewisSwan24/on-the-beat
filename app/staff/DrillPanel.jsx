@@ -9,7 +9,7 @@ const CASES = [
   {
     id: 'help', head: 'Someone needs help', where: 'now near the bar', why: 'I feel dizzy.',
     steps: [
-      { say: 'It comes up in red above everything, on every staff device here, with a sound. First take it, so nobody else sets off too.', tap: 'TAKE IT', then: 'The team sees who has it.' },
+      { say: 'It comes up in red above everything, on every staff device here, with a sound. First take it, so nobody else sets off too.', tap: 'I’VE GOT THIS', then: 'The team sees who has it.' },
       { say: 'Tell them you are coming before you walk.', tap: 'ON THE WAY', then: 'Their phone says: Someone is on the way.' },
       { say: 'You can write to them while you look for them. Their screen says they asked, so you know who it is.', tap: 'SEND', text: 'Stay by the bar, I have a blue shirt.', then: 'It is on their phone now. Nobody else sees it.' },
       { say: 'Only when they are okay, and not before.', tap: 'HANDLED', then: 'Their phone says it is dealt with, and that they can ask again.' },
@@ -19,7 +19,7 @@ const CASES = [
     id: 'low', head: 'Someone needs help', where: 'now near the stage', why: 'He keeps following me.',
     red: 'They asked without it showing: somebody near them may be the reason. Walk over as if by chance, and do not say that they asked.',
     steps: [
-      { say: 'The red line matters most here. Their phone hides that they asked, because whoever stands beside them could see it. Take it.', tap: 'TAKE IT', then: 'The team sees who has it.' },
+      { say: 'The red line matters most here. Their phone hides that they asked, because whoever stands beside them could see it. Take it.', tap: 'I’VE GOT THIS', then: 'The team sees who has it.' },
       { say: 'Say that you are coming. Their phone does not buzz.', tap: 'ON THE WAY', then: 'Their phone says only: Question seen.' },
       { say: 'Walk past as you would anyway, with nothing in your hand that shows this page. Talk about something ordinary, such as a ticket check, and get them a few steps away before you ask anything. Close it only when they are okay.', tap: 'HANDLED', then: 'The line about a question goes from their screen. Nothing else changes on it.' },
     ],
@@ -27,7 +27,7 @@ const CASES = [
   {
     id: 'person', head: 'About someone · P-12 · reported once by 1 person', where: 'now near the stage', why: 'Will not leave me alone.',
     steps: [
-      { say: 'Nobody here has a name, only a number for tonight, and you are not told who reported them. Take it, and go and look first.', tap: 'TAKE IT', then: 'The team sees who has it.' },
+      { say: 'Nobody here has a name, only a number for tonight, and you are not told who reported them. Take it, and go and look first.', tap: 'I’VE GOT THIS', then: 'The team sees who has it.' },
       { say: 'Add a note of what you saw, for whoever is on next.', tap: 'SAVE', text: 'Spoke to them at the stage, 21:40.', then: 'Only the team sees notes. They go at six in the morning.' },
       { say: 'If it goes on, take them off the app for tonight. They can be let back on.', tap: 'TAKE OFF THE APP', then: 'They are hidden, their meetings end, and their phone says the venue team did it.' },
       { say: 'Then close it.', tap: 'HANDLED', then: 'Whoever reported it sees that the team has dealt with it.' },

@@ -9,6 +9,7 @@ export const REFUSED = {
   'wrong code': 'That passcode is not right.',
   'too many tries': 'Too many tries. Wait a minute, then try again.',
   expired: 'Signed out: it is a new night, or the passcode was changed. Enter the passcode again.',
+  lost: 'The app started again without tonight’s memory. Enter the passcode again now: until then nobody’s ask for help reaches this page.',
   'bad staff': 'This page could not sign in. Reload it and try again.',
   'too many venues': 'The relay is full right now. Try again in a minute.',
   'signed out': 'Signed out. Enter the passcode again.',

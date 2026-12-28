@@ -3,8 +3,9 @@
 // As the phone's (app/lib/net.js), a socket can die without closing: the page asks every two seconds and takes
 // six of silence as a dead socket. Every time a socket opens, `onOpen` signs in again with tonight's token.
 
+import { isDeaf, OPEN_MAX_MS, OPEN_MS } from '../lib/net.js';
+
 const PING_EVERY = 2000;
-const DEAF_MS = 6000;
 
 // Never said to be lost: a sign-in is said again by itself, and the rest changes nothing for anybody.
 const QUIETLY = ['ping', 'staff', 'push', 'signout', 'tryAlert'];
@@ -18,11 +19,13 @@ export function connectStaff({ onOpen, onMessage, onStatus, onUnsure }) {
   // What was sent on this socket and may not have arrived: no answer yet to a ping that went after it.
   let sent = [];
   let pings = 0, pongs = 0;
+  let askedAt = 0;   // when the first ping still unanswered went
+  let triedAt = 0, patience = OPEN_MS;   // when this socket was begun, and how long it has to open
   const isOpen = () => ws && ws.readyState === 1;
   const send = (m) => {
     if (!isOpen()) return false;
     ws.send(JSON.stringify(m));
-    if (m.t === 'ping') pings += 1;
+    if (m.t === 'ping') { if (pings === pongs) askedAt = Date.now(); pings += 1; }
     else if (!QUIETLY.includes(m.t)) sent.push({ m, after: pings });
     return true;
   };
@@ -30,8 +33,11 @@ export function connectStaff({ onOpen, onMessage, onStatus, onUnsure }) {
   function open() {
     clearTimeout(retry);
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    const stuck = ws;   // one still on its way, when the browser says there is a network again
+    if (stuck) { stuck.onopen = stuck.onmessage = stuck.onclose = stuck.onerror = null; try { stuck.close(); } catch { /* already gone */ } }
     const sock = new WebSocket(proto + location.host + '/api/ws');
     ws = sock;
+    triedAt = Date.now();
     sent = [];
     pings = 0;
     pongs = 0;
@@ -40,6 +46,7 @@ export function connectStaff({ onOpen, onMessage, onStatus, onUnsure }) {
       if (ws !== sock) return;
       heard = Date.now();
       backoff = 500;
+      patience = OPEN_MS;
       onStatus?.('live');
       onOpen?.();
     };
@@ -73,8 +80,9 @@ export function connectStaff({ onOpen, onMessage, onStatus, onUnsure }) {
   }
 
   const beat = setInterval(() => {
+    if (ws && ws.readyState === 0 && Date.now() - triedAt > patience) { patience = Math.min(patience * 1.5, OPEN_MAX_MS); again(); return; }
     if (!isOpen()) return;
-    if (Date.now() - heard > DEAF_MS) { again(); return; }
+    if (isDeaf({ heard, unanswered: pings > pongs, askedAt })) { again(); return; }
     send({ t: 'ping' });
   }, PING_EVERY);
   const onOnline = () => { if (!isOpen()) { clearTimeout(retry); backoff = 500; open(); } };

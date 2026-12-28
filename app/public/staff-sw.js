@@ -6,21 +6,32 @@ const TAG = 'otb-reports';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 
+// In the language the page was read in on this device (the relay says which); English when it says none.
+const WORDS = {
+  en: {
+    report: 'New report', test: 'Test alert', ready: 'This device is ready for tonight.', help: 'Someone needs help', where: 'Tap to see where they are',
+    urgent: 'A report that cannot wait', it: 'Tap to see it', list: 'Tap to see the list', open: (n) => (n === 1 ? '1 open — tap to see it' : n + ' open — tap to see them'),
+  },
+  zh: {
+    report: '新举报', test: '测试提醒', ready: '这台设备今晚可以用了。', help: '有人求助', where: '点一下看人在哪里',
+    urgent: '有一条举报不能等', it: '点一下查看', list: '点一下看列表', open: (n) => n + ' 条未处理，点一下查看',
+  },
+  hant: {
+    report: '新舉報', test: '測試提醒', ready: '這台裝置今晚可以用了。', help: '有人求助', where: '點一下看人在哪裡',
+    urgent: '有一條舉報不能等', it: '點一下查看', list: '點一下看列表', open: (n) => n + ' 條未處理，點一下查看',
+  },
+};
+
 /** New report · <venue>, and how many are open. What cannot be read still says New report. */
 function noticeOf(data) {
+  const w = WORDS[data && ['zh', 'hant'].includes(data.lang) ? data.lang : 'en'];
   const venue = data && typeof data.venue === 'string' ? data.venue.slice(0, 80) : '';
+  const say = (title, body) => ({ title: venue ? title + ' · ' + venue : title, body });
   const open = data && Number.isInteger(data.open) && data.open > 0 ? data.open : 0;
-  if (data && data.test === true) return { title: venue ? 'Test alert · ' + venue : 'Test alert', body: 'This device is ready for tonight.' };
-  if (data && Number.isInteger(data.help) && data.help > 0) {
-    return { title: venue ? 'Someone needs help · ' + venue : 'Someone needs help', body: 'Tap to see where they are' };
-  }
-  if (data && data.urgent === true) {
-    return { title: venue ? 'A report that cannot wait · ' + venue : 'A report that cannot wait', body: 'Tap to see it' };
-  }
-  return {
-    title: venue ? 'New report · ' + venue : 'New report',
-    body: open === 1 ? '1 open — tap to see it' : open > 1 ? open + ' open — tap to see them' : 'Tap to see the list',
-  };
+  if (data && data.test === true) return say(w.test, w.ready);
+  if (data && Number.isInteger(data.help) && data.help > 0) return say(w.help, w.where);
+  if (data && data.urgent === true) return say(w.urgent, w.it);
+  return say(w.report, open ? w.open(open) : w.list);
 }
 
 self.addEventListener('push', (e) => {

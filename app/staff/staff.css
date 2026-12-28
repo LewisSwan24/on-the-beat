@@ -17,6 +17,9 @@ html, body { background: var(--ink-0); }
 .staff-report.done { border-color: var(--line-2); opacity: .55; }
 .staff-report .btn-s { align-self: flex-start; }
 .staff-line { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+/* A tick box keeps its words beside it, however long they are. */
+label.staff-line { flex-wrap: nowrap; }
+label.staff-line input { flex: none; }
 .staff-opener { border: 1.5px solid var(--song); border-radius: 20px; background: var(--ink-2); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .staff-opener .staff-form { margin-top: 4px; }
 .staff-opener .staff-form > .btn-s { align-self: flex-start; }
@@ -58,6 +61,8 @@ html, body { background: var(--ink-0); }
 .staff-add-note { align-self: flex-start; }
 .staff .btn-s[aria-pressed="true"] { border-color: #fff; color: #fff; }
 .staff-place .body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* On a phone the spot's name has the line to itself, its marks the next. */
+@media (max-width: 560px) { .staff-place > .body { flex: 1 0 100%; } }
 .staff-tabs { display: flex; gap: 8px; padding: 4px 0; }
 .staff-tabs button { flex: 1; min-height: 48px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px solid var(--line-2); border-radius: 14px; font: var(--label); color: var(--text-2); }
 .staff-tabs button[aria-selected="true"] { border-color: #fff; color: #fff; }
@@ -90,5 +95,6 @@ html, body { background: var(--ink-0); }
 .staff-find .staff-input { flex: 1; min-width: 0; }
 .staff-top { flex-wrap: wrap; }
 .staff-lost { flex: 1 1 100%; padding: 10px 12px; border-radius: 12px; background: var(--stop); color: #000; font: 500 14px/1.4 var(--sans); }
+.staff > .staff-lost { flex: none; }
 .staff-wrote { margin: 8px 0; padding-left: 12px; border-left: 2px solid var(--line-2); }
 .staff-drill { border-style: dashed; }

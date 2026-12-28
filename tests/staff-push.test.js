@@ -306,3 +306,19 @@ test('a subscription in the night file that fails the checks is left behind at a
   const s = await staffOn(x);
   assert.equal((await s.signIn({ venue: VENUE, token })).ok, true, 'the sign-in is kept');
 });
+
+test('a device is alerted in the language it reads the page in, also after a restart; an English one is told no language', async () => {
+  const x = await start({ nightFile: join(base, 'lang.json') });
+  const zh = await notified(x);
+  const en = await notified(x);
+  zh.s.send({ t: 'push', sub: zh.who.sub, lang: 'zh' });
+  await until(() => zh.s.pushes.length === 2);
+  await x.restart();
+  const back = await staffOn(x);
+  assert.equal((await back.signIn({ venue: VENUE, token: zh.token })).ok, true);
+  back.send({ t: 'tryAlert' });
+  await until(() => to(zh.who).length && to(en.who).length);
+  const said = (d) => JSON.parse(d.who.open(to(d.who)[0].body)).lang;
+  assert.equal(said(zh), 'zh');
+  assert.equal(said(en), undefined);
+});
