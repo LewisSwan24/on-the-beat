@@ -22,6 +22,7 @@ export function useTell({ net, live, on, hush, setOn }) {
   const reg = useRef(null);
   const key = useRef('');
   const wanted = useRef(on);
+  const renewed = useRef(false);
   wanted.current = on;
   // The caller's own function, whichever draw it is from: what hangs on it below must not run again for every view.
   const set = useRef(setOn);
@@ -81,6 +82,13 @@ export function useTell({ net, live, on, hush, setOn }) {
 
   const heard = (m) => {
     if (m.t === 'tellKey' && typeof m.key === 'string') { key.current = m.key; settle().catch(() => {}); }
+    if (m.t === 'tell' && m.again && wanted.current && !renewed.current) {
+      // The push service has let this phone's address go: a new one, once, before saying that they are off.
+      renewed.current = true;
+      net.current?.forget('tell');
+      end().then(settle).catch(() => { set.current(false); setState(begin()); });
+      return;
+    }
     if (m.t === 'tell') { setState(m.on ? 'on' : begin()); if (!m.on && wanted.current) set.current(false); }
   };
 

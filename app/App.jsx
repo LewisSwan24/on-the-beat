@@ -4,7 +4,7 @@ import { LOW_AT } from '../relay/band.js';
 import { friendQuiet } from '../relay/calls.js';
 import { KINDS_FOR, REPORT_KINDS } from '../relay/report-kinds.js';
 import { INFO_TOPICS, WAIT_LEVELS, WAIT_PLACES, waitsNow } from '../relay/venue-info.js';
-import { ABOUT, ASK, BACK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP_LATER, GOBY, PASSED, PICKED, UNCLIP, INSTALL, HANDED, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, QUIET_SET, PAUSED, REPORT, REPORTS, SEEN, SETTINGS, START, TELL, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
+import { ABOUT, ASK, BACK, BAND_OFF, BIG, BLOCKED, CHECKIN, DUO, EARLIER, FINISH, FRIEND, GOODNIGHT, GUIDE, HELP, HOW, HUE, INFO, INVITE, JOIN, KEEPS, LEAVE, LOOK, MEETING, MEET, CLIP, GOBY, PASSED, PICKED, UNCLIP, INSTALL, HANDED, LOW, WAITS, MENU, NEWER, RECENT, NIGHT, NO_SIGNAL, NUDGE, PLAN, PROMISES, QUIET_SET, PAUSED, REPORT, REPORTS, SEEN, SETTINGS, START, TELL, BY_CLOCK, WATCH, WHERE, WIPED, matchName, someone, spotShort, teamHere, whoIs } from './copy.js';
 import { BEAT_HOW, BEAT_SAY, beatRow } from './lib/bandbeat.js';
 import { SOUND_SAY, soundRow } from './lib/bandsound.js';
 import { holdScreen, setHush, battery, buzz, locate, locationGranted, toBase64 } from './lib/device.js';
@@ -57,7 +57,7 @@ import { RECENT_KEPT, toastMs } from './lib/toast.js';
 import { Rehearse } from './screens/Rehearse.jsx';
 import { Loud } from './screens/Loud.jsx';
 import { Invite } from './screens/Invite.jsx';
-import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, helpNow, reportNews } from './lib/help.js';
+import { ASKING_MS, ASK_AGAIN_MS, ASK_OLD_MS, heldAsk, helpNow, isOver, reportNews, TAKEN_BACK_MS } from './lib/help.js';
 import { checkMeeting, dueKey, dueMeeting, lapsedMeeting } from './lib/checkin.js';
 import { planNews, waitedAlone, whenSaid } from './lib/meetplan.js';
 import { Duo } from './screens/Duo.jsx';
@@ -193,6 +193,9 @@ function HelpForm({ again, low: was = false, onSend }) {
     </form>
   );
 }
+
+// Where the line about an open ask for help is drawn already, or a practice is running that has to be ended first.
+const HAS_HELP_LINE = new Set(['home', 'quiet', 'guide']);
 
 export default function App() {
   const [s, update] = useStore();
@@ -371,8 +374,24 @@ export default function App() {
     const key = store.tonightKey();
     const n = prev.nights[key];
     if (!n) return prev;
-    return { ...prev, nights: { ...prev.nights, [key]: { ...n, state: { ...(n.state || {}), ...patch } } } };
+    const now = n.state || {};
+    const next = typeof patch === 'function' ? patch(now) : patch;   // a function: what to change, from what stands now
+    return next ? { ...prev, nights: { ...prev.nights, [key]: { ...n, state: { ...now, ...next } } } } : prev;
   }), [update]);
+
+  // 06:00: said by the relay, or read off the phone's own clock. That is often first, and with no signal it is all there is; an
+  // app left open overnight otherwise stays on a Home that is no venue's, with cards that do nothing.
+  const lastMe = useRef(null);
+  const nightOver = () => {
+    const { inNow, over } = store.followNight(lastMe.current, null);
+    lastMe.current = inNow;
+    if (!over) return;
+    update((prev) => store.endNight(prev, over));
+    setStack([]);
+    setScreen('venue');
+    say('The night is over. See you at the next one.');
+  };
+  useEffect(() => { if (night) lastMe.current = store.followNight(lastMe.current, night).inNow; else nightOver(); }, [night?.me, night?.left]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- the clock and the shows ----------
 
@@ -528,6 +547,12 @@ export default function App() {
       note(NEWER.say, { label: NEWER.load, onTap: () => location.reload() });
     }
     if (m.t === 'unsaid') { note(NO_SIGNAL.unsaid); return; }
+    if (m.t === 'unsent') { note(CLIP.unsent); return; }
+    if (m.t === 'sent') {
+      if (!m.to) update((prev) => (store.hasEvent(prev, 'clip') ? prev : store.addEvent(prev, 'clip', m.photo ? 'sent a pose to the floor' : 'sent five seconds to the floor')));
+      say(m.to ? CLIP.sentBack : CLIP.sent);
+      return;
+    }
     if (m.t === 'duoWord' && m.ok === false) say(DUO.wait);
     const refusal = refusalWords(m);
     if (refusal) say(refusal);
@@ -543,11 +568,7 @@ export default function App() {
     // 06:00 at the venue: the relay has ended the night this phone was in. The record of it stays on Tonight.
     if (m.t === 'over') {
       net.current?.forget('leave');
-      const key = Object.keys(s.nights).find((k) => s.nights[k].me === night?.me);
-      if (key) update((prev) => ({ ...prev, nights: { ...prev.nights, [key]: { ...prev.nights[key], left: true, leaving: false, state: {} } } }));
-      setStack([]);
-      setScreen('venue');
-      say('The night is over. See you at the next one.');
+      nightOver();
     }
     const pairFailed = (words) => {
       setPairPending(false);
@@ -917,7 +938,13 @@ export default function App() {
   });
 
   // GET HELP: the team is asked to come to this person. Where the venue has none, it says who to go to instead.
-  const help = helpNow(view);
+  // One they took back is not shown again while the relay has yet to hear of that.
+  const helpOpen = night?.state?.helpOpen ?? null;
+  const help = isOver(helpNow(view), helpOpen) ? null : helpNow(view);
+  const helpNames = night?.state?.helpNames ?? [];   // what this ask was sent under: a cancel names them, so that it closes no other
+  const sendAsk = (m) => { const name = net.current?.send({ t: 'report', help: true, ...m }); if (name) setNightState((s) => ({ helpNames: [...(s.helpNames ?? []), name].slice(-8) })); };
+  const goneAsk = useRef(null);   // the ask they have just taken back: what was drawn before the tap may still be about to send it
+  const tookBack = useRef(null);   // { tap, doneAt }: the cancel this page has said, and when it was known to have arrived
   // An ask for help is kept here until the relay shows it back, and said again until then. The team is never said to have
   // been asked while it has not: with no signal, or in a full room, this phone says so, and where to go instead.
   const ask = night?.state?.helpAsk ?? null;
@@ -925,30 +952,59 @@ export default function App() {
   const askTries = useRef(0);
   const askRefused = useRef(false);   // the relay takes no more from here for now: said, and not tried again
   const askWords = useRef('');   // what they wrote with it: in this page's memory alone, so a reload asks without the words
-  const [, setAskTick] = useState(0);
+  const [askTick, setAskTick] = useState(0);
+  useEffect(() => {
+    if (!helpOpen?.over) return undefined;
+    const t = setInterval(() => setAskTick((n) => n + 1), 2000);
+    return () => clearInterval(t);
+  }, [!!helpOpen?.over]);
   const helpShown = help ?? (ask ? { at: ask.at, low: !!ask.low, unsent: status === 'live' && !askRefused.current && Date.now() - ask.at < ASKING_MS ? 'asking' : askRefused.current ? 'refused' : 'no' } : null);
   const askHelp = (why, kind, low = false) => {
     setSheet(null);
-    if (help) { net.current?.send({ t: 'report', help: true, why, kind, low }); say(net.current?.live() ? (low ? LOW.said : HELP.sent) : low ? LOW.unsent : REPORT.later); return; }
+    // To where the line about it stands: whether it was sent, whether anyone is coming, and what to do meanwhile. Asked from
+    // the menu it was on no screen they had, once the message had gone. One kept off the screen moves nothing but the menu.
+    if (screen === 'menu' || (!low && !HAS_HELP_LINE.has(screen))) { setStack([]); setScreen(invisible ? 'quiet' : 'home'); }
+    if (help) { if (why) askWords.current = why; sendAsk({ why, kind, low }); say(net.current?.live() ? (low ? LOW.said : HELP.sent) : low ? LOW.unsent : REPORT.later); return; }
     askTried.current = 0;
     askTries.current = 0;
     askRefused.current = false;
     askWords.current = why;
-    setNightState({ helpAsk: { kind: kind ?? null, at: Date.now(), ...(low ? { low: true } : {}) } });
+    setNightState({ helpAsk: { kind: kind ?? null, at: Date.now(), ...(low ? { low: true } : {}) }, helpNames: ask || (helpOpen && !helpOpen.over) ? helpNames : [] });   // one on its way, or with the team, though this page has not seen it yet: a cancel names it too
     if (!net.current?.live()) say(low ? LOW.unsent : HELP.unsent);
   };
   useEffect(() => {
     if (!ask) return undefined;
-    if (help) { setNightState({ helpAsk: null }); say(help.low ? LOW.said : HELP.sent); return undefined; }
+    if (help) { setNightState((s) => s.helpAsk === ask && { helpAsk: null }); say(help.low ? LOW.said : help.away ? HELP.away : HELP.sent); return undefined; }
     const t = setInterval(() => setAskTick((n) => n + 1), 2000);
     return () => clearInterval(t);
   }, [ask, !!help]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // A relay that lost the night while they wait has forgotten them: asked again, as they asked it. Not after 06:00.
+  useEffect(() => {
+    if (!view.me || !night) return;
+    let settled = true;
+    if (helpOpen?.over) {
+      if (tookBack.current?.tap !== helpOpen.tap) {
+        // Said on a page that is gone, and it may have gone with it.
+        tookBack.current = { tap: helpOpen.tap };
+        net.current?.send({ t: 'helpOver', at: helpOpen.at, but: helpOpen.but ?? [], again: true });
+      }
+      const waits = !net.current || net.current.pending('helpOver');
+      if (!waits) tookBack.current.doneAt ??= Date.now();
+      // Once it is there the next view says so. One that still shows the ask, well after that, is right: the team opened it again.
+      settled = !waits && (!helpNow(view) || Date.now() - tookBack.current.doneAt > TAKEN_BACK_MS);
+    }
+    const { open, lost } = heldAsk(view, helpOpen, { settled });
+    if (lost) { askTried.current = 0; askTries.current = 0; askRefused.current = false; }
+    // Only over what this view was read against: I'M OK NOW tapped as it came in would be undone, and asked again after a restart.
+    if (lost && !ask) setNightState((s) => (s.helpOpen ?? null) === helpOpen && !s.helpAsk && { helpOpen: null, helpAsk: lost });
+    else if (open !== helpOpen) setNightState((s) => (s.helpOpen ?? null) === helpOpen && { helpOpen: open });
+  }, [view, helpOpen?.over && askTick]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { net.current?.needIn(!!ask || !!atHelp.current); }, [!!ask, status]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (status === 'live') askTries.current = Math.min(askTries.current, 1); }, [status]);   // back in reach: soon again
   useEffect(() => {
-    if (!ask || help || !view.me || !net.current?.live()) return;
+    if (!ask || help || ask === goneAsk.current || !view.me || !net.current?.live()) return;
     if (!team) { setNightState({ helpAsk: null }); helpSheet(); return; }   // nobody here reads it: said, with who to go to
-    if (Date.now() - ask.at > ASK_OLD_MS && !askTried.current) {
+    if (!ask.again && Date.now() - ask.at > ASK_OLD_MS && !askTried.current) {
       // The signal was away for long: they may be fine by now, so it is asked and not sent.
       setNightState({ helpAsk: null });
       if (ask.low) say(LOW.old, { label: LOW.oldGo, onTap: helpSheet }); else note(HELP.old, { label: HELP.outHelp, onTap: helpSheet });
@@ -957,16 +1013,21 @@ export default function App() {
     if (askRefused.current || (askTries.current && Date.now() - askTried.current < (ASK_AGAIN_MS[askTries.current - 1] ?? ASK_AGAIN_MS.at(-1)))) return;
     askTried.current = Date.now();
     askTries.current += 1;
-    net.current.send({ t: 'report', help: true, why: askWords.current, ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.low ? { low: true } : {}) });
+    sendAsk({ why: askWords.current, ...(ask.kind ? { kind: ask.kind } : {}), ...(ask.low ? { low: true } : {}) });
   });
   const helpSheet = () => setSheet(team ? {
     title: HELP.title, sub: HELP.sub, close: 'Cancel',
     body: <HelpForm again={!!help} low={help ? !!help.low : s.helpLow} onSend={askHelp} />,
   } : { title: REPORT.noTeam, sub: REPORT.noTeamSub, close: 'OK', rows: [] });
   const helpOver = () => {
+    goneAsk.current = ask;
     if (ask) setNightState({ helpAsk: null });
-    if (ask && !help && !askTried.current) { say(ask.low ? LOW.okay : HELP.notAsked); return; }   // the team never heard of it
-    net.current?.send({ t: 'helpOver' });
+    const old = helpOpen;   // one with the team that this page has not been shown yet, or one taken back that the relay may not have heard is over
+    if (ask && !help && !askTried.current && !helpNames.length && (!old || old.over)) { say(ask.low ? LOW.okay : HELP.notAsked); return; }   // the team never heard of it
+    const tap = Date.now(), at = help?.at ?? old?.seen ?? old?.at, but = [...(old?.but ?? []), ...helpNames].slice(-8);
+    setNightState({ helpOpen: { id: help?.id, at, but, tap, over: true }, helpNames: [] });
+    tookBack.current = { tap };
+    net.current?.send({ t: 'helpOver', at, but });
     did(helpShown?.low ? LOW.okay : HELP.okSaid);
   };
   // Out of a meeting that feels wrong, in one tap: blocked, hidden, and the team one more tap away.
@@ -1435,13 +1496,8 @@ export default function App() {
     const data = await toBase64(blob);
     const out = net.current?.live();
     net.current?.send({ t: 'clip', mime: type, data, to: backTo || undefined });
-    if (backTo) {
-      say(out ? 'sent. only they see it — no names either way.' : CLIP_LATER);
-      setBackTo(null);
-    } else {
-      if (!store.hasEvent(s, 'clip')) update((prev) => store.addEvent(prev, 'clip', photo ? 'sent a pose to the floor' : 'sent five seconds to the floor'));
-      say(out ? 'sent. it stays on the floor for an hour.' : CLIP_LATER);
-    }
+    say(out ? CLIP.going : CLIP.later);   // "sent" is said once it is there
+    setBackTo(null);
     go('floor', { replace: true });
   };
 
@@ -1758,8 +1814,8 @@ export default function App() {
       break;
     case 'beacon':
       body = paired
-        ? <WristBeacon count={view.counts?.near ?? view.near.length} until={view.me?.until} onShowFor={showFor} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />
-        : <Beacon count={view.counts?.near ?? view.near.length} dim={dim} until={view.me?.until} onShowFor={showFor} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />;
+        ? <WristBeacon count={view.counts?.near ?? view.near.length} until={view.me?.until} onShowFor={showFor} onMenu={() => go('menu')} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />
+        : <Beacon count={view.counts?.near ?? view.near.length} dim={dim} until={view.me?.until} onShowFor={showFor} onMenu={() => go('menu')} onStop={() => { arm(null); setStack([]); setScreen('home'); }} />;
       break;
     case 'near':
       body = <Near watch={watchFor('hi')} onInvite={() => go('invite')} pick={pick} more={more('near', view.near.length)} near={steady(nearOrder.current, view.near)} offline={status === 'offline'} onBack={back}

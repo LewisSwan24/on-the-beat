@@ -72,18 +72,12 @@ export function erase() {
   }
 }
 
-// What a night's page holds for that night only: how to spot you, what helps you, whom you would rather not see, whether you
-// asked for help, when you meant to leave, and what was already said to you. Gone from it once the night is over.
-const TONIGHT_ONLY = ['look', 'ways', 'passed', 'helpAsk', 'goBy', 'watch', 'checked', 'dueSaid', 'wavesLooked', 'wipedSeen', 'lapsedSaid', 'loudSeen', 'backSeen', 'nudged', 'quietly', 'hereOk', 'batteryAsked', 'bandLow', 'noticeHidden', 'goodnight', 'tell'];
-
 export function save(s) {
   if (erased) return;
   const dates = Object.keys(s.nights).sort().slice(-NIGHTS_KEPT);
-  const nights = Object.fromEntries(dates.map((d) => {
-    const n = s.nights[d];
-    if (d === tonightKey() || !n?.state || !TONIGHT_ONLY.some((k) => k in n.state)) return [d, n];
-    return [d, { ...n, state: Object.fromEntries(Object.entries(n.state).filter(([k]) => !TONIGHT_ONLY.includes(k))) }];
-  }));
+  // A night's `state` is for that night only: how to spot you, what helps you, whom you blocked or would rather not see, the
+  // wristband you wore, whether you asked for help. Once the night is over nothing reads it, so none of it is kept.
+  const nights = Object.fromEntries(dates.map((d) => [d, d === tonightKey() || !s.nights[d]?.state ? s.nights[d] : { ...s.nights[d], state: {} }]));
   try { localStorage.setItem(KEY, JSON.stringify({ ...s, nights })); } catch { /* private mode: live for now */ }
 }
 
@@ -114,6 +108,22 @@ export function startNight(s, show) {
 /** "The Roundhouse, Camden" -> "the roundhouse" */
 /** Tonight's first line names the venue as listed, and the act when there is one (F4). */
 export const arrivedAt = (show) => 'arrived at ' + String(show?.venue || 'the venue').trim() + (show?.act && show?.venue ? ' for ' + show.act : '');
+
+/**
+ * Which night this phone is in, from one look to the next: `inNow` is what the last look gave back, by the night's own id,
+ * and `night` is tonight's page as `tonight` gives it. `over` is that id when the night has ended under a phone that was in
+ * it. One left by hand, or on a phone that was in none, does not end again.
+ */
+export function followNight(inNow, night) {
+  if (night) return { inNow: night.left ? null : night.me, over: null };
+  return { inNow: null, over: inNow };
+}
+
+/** The night with this id, left: its record stays, and nothing it was lived with. */
+export function endNight(s, me) {
+  const key = Object.keys(s.nights).find((k) => s.nights[k].me === me);
+  return key ? { ...s, nights: { ...s.nights, [key]: { ...s.nights[key], left: true, leaving: false, state: {} } } } : s;
+}
 
 export function addEvent(s, kind, text, at = Date.now()) {
   const key = tonightKey();

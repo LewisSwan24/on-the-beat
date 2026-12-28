@@ -128,7 +128,9 @@ export function Mate({ match, number, held, talk, show, spots, easy, quieter, st
         </div>
         {match.pick ? <div style={{ marginTop: 16 }}><Pill track={match.pick} /></div> : null}
         <div className="small" style={{ marginTop: 16, color: hue.c }}>{hue.label}</div>
-        <div className="small tnum" style={{ marginTop: 4 }}>{off ? <>matched at {hhmm(match.at)}. you did not get to meet.</> : <>met at {hhmm(match.at)}, {spotShort(match.spot)}</>}</div>
+        <div className="small tnum" style={{ marginTop: 4 }}>{off ? <>matched at {hhmm(match.at)}. you did not get to meet.</>
+          : match.foundAt ? <>met at {hhmm(match.foundAt)}, {spotShort(match.spot)}</> : <>matched at {hhmm(match.at)}</>}</div>
+        {!off && !match.finishedAt && alsoLine(match) ? <div className="small" style={{ marginTop: 4 }}>{alsoLine(match)}</div> : null}
       </div>
       {number ? (
         <div className="lede" style={{ marginBottom: 14 }}>

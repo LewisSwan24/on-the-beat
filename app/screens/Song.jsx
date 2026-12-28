@@ -101,7 +101,7 @@ export function Wall({ watch, more, wanted = [], onTake, wall, pick, onDrop, ope
       {pick ? (
         <div className="yours">
           <Icon name="music_note" size={19} color="var(--song)" />
-          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span className="mine">
             <span className="micro" style={{ color: 'var(--song)' }}>your pick</span>
             <span className="h2" translate="no">{pick}</span>
           </span>

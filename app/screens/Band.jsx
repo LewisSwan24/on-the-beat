@@ -145,7 +145,7 @@ export function Pair({ error, initial, pending, onCode, onScan, onSkip, onBack, 
       <button type="button" className="btn-s pairscan" onClick={onScan}>
         <Icon name="qr_code_scanner" size={20} />SCAN IT INSTEAD
       </button>
-      {onGuide && <button type="button" className="link small" style={{ marginTop: 14, alignSelf: 'center' }} onClick={onGuide}>{GUIDE.page.newTo}</button>}
+      {onGuide && <button type="button" className="link small" style={{ marginTop: 2, alignSelf: 'center' }} onClick={onGuide}>{GUIDE.page.newTo}</button>}
       <div className="foot">
         <Ghost onClick={onSkip}>no wristband — use my phone</Ghost>
       </div>

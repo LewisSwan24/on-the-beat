@@ -1,6 +1,7 @@
 import { Component } from 'react';
-import { CRASH, LOW } from './copy.js';
+import { CRASH, HELP, LOW } from './copy.js';
 import { openAgain } from './lib/crash.js';
+import { helpNow } from './lib/help.js';
 import { connect } from './lib/net.js';
 import * as store from './lib/store.js';
 
@@ -10,7 +11,7 @@ import * as store from './lib/store.js';
  * line of its own that needs nothing of the page that broke.
  */
 export class Guard extends Component {
-  state = { broken: false, help: '', low: false };   // help: '' | asking | asked | unsent; low: kept off their own screens
+  state = { broken: false, help: '', low: false };   // help: '' | asking | asked | away (nobody on the team is there) | unsent; low: kept off their own screens
 
   static getDerivedStateFromError() { return { broken: true }; }
 
@@ -40,8 +41,9 @@ export class Guard extends Component {
     this.line = connect({
       venue: night.show.room, me: night.me,
       onView: (v) => {
-        const open = v?.reported?.find((r) => r.help && !r.handledAt);
-        if (open) { this.setState({ help: 'asked', low: low || !!open.low }); clearTimeout(this.wait); return; }
+        if (v?.team === false) { this.setState({ help: 'unsent' }); this.end(); return; }   // a venue with nobody to read it
+        const open = helpNow(v);
+        if (open) { this.setState({ help: open.away ? 'away' : 'asked', low: low || !!open.low }); clearTimeout(this.wait); return; }
         // Only once it is known that none is open: a second one would change how the first was asked.
         if (!sent) { sent = true; this.line.send({ t: 'report', help: true, handle: null, why: '', kind: null, low }); }
       },
@@ -56,7 +58,7 @@ export class Guard extends Component {
   render() {
     if (!this.state.broken) return this.props.children;
     const { help, low } = this.state;
-    const said = low ? { asking: LOW.asking, asked: LOW.sent, unsent: LOW.unsentSub } : CRASH;
+    const said = low ? { asking: LOW.asking, asked: LOW.sent, away: LOW.slowSub, unsent: LOW.unsentSub } : { ...CRASH, away: HELP.away };
     return (
       <div className="app">
         <div className="stage">
@@ -68,7 +70,7 @@ export class Guard extends Component {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBottom: 20 }}>
               <button type="button" className="cta" style={{ '--c': 'var(--hi)', '--g': 'transparent' }} onClick={() => location.reload()}>{CRASH.again}</button>
-              {help === 'asked' ? null : <button type="button" className="ghost" style={{ color: 'var(--stop)' }} disabled={help === 'asking'} onClick={this.ask}>{CRASH.help}</button>}
+              {help === 'asked' || help === 'away' ? null : <button type="button" className="ghost" style={{ color: 'var(--stop)' }} disabled={help === 'asking'} onClick={this.ask}>{CRASH.help}</button>}
             </div>
           </div>
         </div>

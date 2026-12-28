@@ -32,7 +32,7 @@ export function Duo({ duo, spots = [], quiet, failed, onHelp, onBack, onSend }) 
               <span className="h2">{DUO.words}</span>
               <span className="small">{DUO.wordsSub}</span>
               {duo.word ? (
-                <div className="notice" role="status">
+                <div className="notice" role="status" style={{ marginInline: 0 }}>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span className="body">{DUO.heard[duo.word.word](duo.with || DUO.someone)}</span>
                     {duo.word.band ? <span className="small">{DUO.at(duo.word.band)}</span> : null}
@@ -40,7 +40,7 @@ export function Duo({ duo, spots = [], quiet, failed, onHelp, onBack, onSend }) 
                   </span>
                 </div>
               ) : null}
-              <div className="kinds">
+              <div className="set-row">
                 {Object.entries(DUO.say).map(([word, label]) => <button key={word} type="button" className="chip" onClick={() => onSend({ do: 'word', word })}>{label}</button>)}
               </div>
               {duo.said ? <span className="small"><span>{DUO.say[duo.said.word]}</span> · <span className="tnum">{DUO.saidAt(hhmm(duo.said.at))}</span></span> : null}
@@ -50,7 +50,7 @@ export function Duo({ duo, spots = [], quiet, failed, onHelp, onBack, onSend }) 
             <section className="set" aria-label={DUO.point}>
               <span className="h2">{DUO.point}</span>
               <span className="small">{DUO.pointSub}</span>
-              <div className="kinds">
+              <div className="set-row">
                 {[...new Set([...spots, ...(duo.point ? [duo.point] : [])])].map((x) => (
                   <button key={x} type="button" className="chip" aria-pressed={duo.point === x} onClick={() => onSend({ do: 'point', spot: duo.point === x ? '' : x })}>{spotShort(x)}</button>
                 ))}

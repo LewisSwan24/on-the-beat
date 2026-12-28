@@ -11,7 +11,7 @@ const ABOUT = {
   home: /\bhome\b|\btrain|\bbus\b|\bbuses\b|\btaxi|\buber|\bparking|\bferry|回家|火车|火車|公交|公車|地铁|地鐵|停车|停車/i,
 };
 const QUEUE = {
-  bar: /\bbar\b|\bdrinks?\b|\bbeer|吧台|酒/i,
+  bar: /\bbar\b|\bdrinks?\b|\bbeer|吧[台檯]|酒/i,
   toilets: ABOUT.toilets,
   merch: /\bmerch|\bt.?shirt|\bposter\b|\bvinyl|周边|周邊/i,
   cloakroom: /\bcloak|\bcoat.?check|\bcoat\b|\bjacket|衣帽|外套/i,

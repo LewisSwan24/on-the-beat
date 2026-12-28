@@ -72,7 +72,7 @@ export function useNarrow(rows, more = []) {
 function LowLine({ help, onHelp, onOver }) {
   const [open, setOpen] = useState(false);
   const no = help.unsent && help.unsent !== 'asking';
-  const slow = !!help.offAt || !help.reply && Date.now() - (help.since ?? help.at) > 3 * 60_000;
+  const slow = !!help.offAt || !!help.away || !help.reply && Date.now() - (help.since ?? help.at) > 3 * 60_000;
   const [head, sub] = help.unsent ? [no ? LOW.unsent : LOW.asking, no ? LOW.unsentSub : ''] : help.comingAt ? [LOW.seen, LOW.seenSub] : [LOW.sent, slow ? LOW.slowSub : LOW.sentSub];
   return (
     <div className="notice" role="status" style={{ borderColor: 'var(--line)', alignItems: 'flex-start', padding: '13px 14px' }}>
@@ -114,7 +114,7 @@ export function HelpLine({ help, onHelp, onOver }) {
     <div className="notice help" role="status">
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="body" style={{ color: '#fff', fontWeight: 600 }}>{on ? HELP.coming : HELP.waiting}</div>
-        <div className="small">{on ? HELP.comingSub : help.offAt ? HELP.news.off : slow ? HELP.slowSub : HELP.waitingSub}</div>
+        <div className="small">{on ? HELP.comingSub : help.offAt ? HELP.news.off : help.away ? HELP.awaySub : slow ? HELP.slowSub : HELP.waitingSub}</div>
         {help.reply ? <div className="body notice-text" style={{ marginTop: 6 }}><span>{HELP.reply}</span> <strong translate={isReadyReply(help.reply.text) ? undefined : 'no'}>{help.reply.text}</strong></div> : null}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
           <button type="button" className="away-btn" onClick={onHelp}>{HELP.change}</button>

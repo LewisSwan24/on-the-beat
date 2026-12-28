@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { INVITE, NARROW, SHOW, whoIs } from '../copy.js';
+import { INVITE, MENU, NARROW, SHOW, whoIs } from '../copy.js';
 import { holdScreen } from '../lib/device.js';
 import { sameTrack } from '../lib/opener.js';
 import { WAVED_LINE } from '../lib/waved.js';
@@ -7,8 +7,13 @@ import { Back, Icon, More, Pill, TellWhen, useNarrow } from '../ui.jsx';
 import { BandFace } from './Band.jsx';
 import { ShowFor } from './Home.jsx';
 
+/** The menu, and in it GET HELP, without having to stop saying hi first. */
+const ToMenu = ({ onMenu, color }) => (
+  <button type="button" className="icon-btn tomenu" onClick={onMenu} aria-label={MENU.title}><Icon name="more_horiz" size={22} color={color} /></button>
+);
+
 /** S4 — the phone is the light. Blue means hello. */
-export function Beacon({ count, dim, onStop, until, onShowFor }) {
+export function Beacon({ count, dim, onStop, until, onShowFor, onMenu }) {
   useEffect(() => holdScreen(), []);
   return (
     <div className="beacon">
@@ -17,6 +22,7 @@ export function Beacon({ count, dim, onStop, until, onShowFor }) {
       <div className="head">
         <span className="label" style={{ color: 'rgba(4,20,24,.78)' }}>show this</span>
         <h1 className="h1" style={{ color: '#041418' }}>Blue means hello</h1>
+        <ToMenu onMenu={onMenu} color="#041418" />
       </div>
       <div className="hand" aria-hidden="true"><span className="ms">waving_hand</span></div>
       <div className="panel">
@@ -46,10 +52,11 @@ export function Beacon({ count, dim, onStop, until, onShowFor }) {
 }
 
 /** S4, paired — the wristband is the light, and the phone goes back in the pocket. */
-export function WristBeacon({ count, onStop, until, onShowFor }) {
+export function WristBeacon({ count, onStop, until, onShowFor, onMenu }) {
   return (
-    <div className="scr tall" style={{ alignItems: 'center', textAlign: 'center' }}>
-      <h1 className="h1">Your wristband is your light.</h1>
+    <div className="scr tall" style={{ position: 'relative', alignItems: 'center', textAlign: 'center' }}>
+      <ToMenu onMenu={onMenu} />
+      <h1 className="h1" style={{ padding: '0 44px' }}>Your wristband is your light.</h1>
       <span className="body muted" style={{ marginTop: 6 }}>Phone away. Blue means hello.</span>
       <div style={{ flex: 1, minHeight: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 0' }}>
         <div className="bandbody" style={{ padding: 8, borderRadius: 16 }}>

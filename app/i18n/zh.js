@@ -261,6 +261,7 @@ const HELP_AND_STAFF = {
 
   'Staff': '工作人员', 'Venue': '场馆', 'Passcode': '口令', 'SIGN IN': '登录', 'SIGNING IN…': '登录中…', 'SIGN OUT': '退出', 'live': '已连接', 'signing in…': '登录中…', "the venue's show id": '场馆编号',
   'Reports from people at your venue, as they come in. Names, contacts and who reported are never shown.': '实时显示场馆内的举报。从不显示名字、联系方式和举报人。',
+  'Not being saved': '没有在保存',
   '{0#} open · live': '{0} 条未处理 · 已连接', '{0#} open · reconnecting…': '{0} 条未处理 · 正在重新连接…', 'signing in… · live': '登录中… · 已连接', 'signing in… · reconnecting…': '登录中… · 正在重新连接…',
   'This venue has no staff page yet.': '这个场馆还没有工作人员页面。', 'That passcode is not right.': '口令不对。', 'Too many tries. Wait a minute, then try again.': '尝试太多次了，过一分钟再试。', 'Signed out: it is a new night, or the passcode was changed. Enter the passcode again.': '已退出：新的一晚开始了，或口令改了。请重新输入。',
   'This page could not sign in. Reload it and try again.': '无法登录，请刷新后重试。', 'The relay is full right now. Try again in a minute.': '服务器满了，过一分钟再试。', 'Signed out. Enter the passcode again.': '已退出，请重新输入口令。', 'Not connected yet. Try again in a moment.': '还没连上，稍后再试。',
@@ -333,6 +334,12 @@ const CALM_ZH = {
 
 const KINDS_ZH = {
   'I don’t feel safe': '我觉得不安全', 'Unwanted touching': '不受欢迎的身体接触', 'A fight or a threat': '打架或威胁', 'Someone is unwell': '有人不舒服', 'What they wrote or posted': '对方写的或发的内容', 'Something dangerous here': '这里有危险', 'Lost or found something': '丢了或捡到东西', 'What is it about?': '是关于什么的？',
+  'You are on the way.': '你正在过去。', 'Somebody on another device': '另一台设备上的同事', 'is on the way, since {0#}.': '正在过去，{0} 出发。', 'was on the way to them.': '当时正在过去。',
+  'That is more than 5 minutes ago and it is not handled yet. Make sure that somebody got there.': '已经过了 5 分钟以上，还没有处理完。请确认真的有人到了。',
+  'Take back that somebody is on the way?': '要撤回“有人过去”吗？', 'Only if you are sure: they are told that nobody is on the way now.': '确定没有人去再点：对方会收到“现在没有人过去”。',
+  'Somebody else is still on the way, so they are told nothing.': '还有别的同事正在过去，所以不会通知对方。', 'They are told that nobody is on the way now.': '对方会收到“现在没有人过去”。',
+  'YES, NOBODY IS GOING': '对，没有人去', 'YES, I’M NOT GOING': '对，我不去了', 'I’M GOING TOO': '我也过去', 'NOBODY IS GOING': '其实没有人去', 'TELL THE TEAM': '告诉同事是谁',
+  'Take it over?': '要接过来吗？', 'Speak with them first, so that one of you goes.': '先跟对方说一声，确定由谁去。', 'TAKE IT OVER': '由我接手', 'NOBODY HAS THIS': '没有人在处理',
   'has this.': '在处理。', 'LET IT GO': '放手', 'I’VE GOT THIS': '我来处理', 'your name on the team': '你在团队里的名字', 'Your name on the team': '你在团队里的名字', 'TAKE IT': '接手',
 };
 
@@ -378,6 +385,8 @@ const HUSH_ZH = {
 };
 
 const WAITING_ZH = {
+  'nobody from the team has the app open right now, so do not wait for it. go to the bar, the door or anyone in a staff shirt.': '现在没有工作人员开着这个应用，不要等它。请去吧台、门口，或找任何一位工作人员。',
+  'asked, but nobody from the team has the app open. go to the bar, the door or anyone in a staff shirt.': '已经发出，但现在没有工作人员开着这个应用。请去吧台、门口，或找任何一位工作人员。',
   'nobody has answered yet. they have been called again. if you can, go to the bar, the door or anyone in a staff shirt now.': '还没有人回应，已经再次呼叫。如果可以，请现在就去吧台、门口，或找任何一位工作人员。',
   'Nobody has answered yet.': '还没有人回应。', 'Team note:': '团队备注：', 'EDIT': '修改', 'ADD A NOTE': '加备注', 'only the team sees this': '只有团队看得到', 'A note for the team': '给团队的备注', 'CANCEL': '取消',
 };
@@ -458,7 +467,8 @@ const REPLY_ZH = {
 };
 
 const GUIDE_WORDS_ZH = {
-  'wakes it. you asked for help: the team knows, is on the way, or wrote to you': '点亮屏幕。你求助过：工作人员知道了、正在过来，或给你发了消息', 'NOT NOW. they still come': 'NOT NOW。他们还是会来',
+  'wakes it. you asked for help: the team knows, is on the way, or wrote to you. FIND STAFF: nobody on the team has the app open, so go to them': '点亮屏幕。你求助过：工作人员知道了、正在过来，或给你发了消息。FIND STAFF 是说现在没有工作人员开着这个应用，请直接去找他们', 'NOT NOW. they still come': 'NOT NOW。他们还是会来',
+  'FACE held': '按住 FACE', 'SIDE held': '按住 SIDE',
   'wakes it. the friend you came with is asking, has answered, or has not answered you for five minutes: it is on your phone': '点亮屏幕。和你一起来的朋友在找你、回答了你，或五分钟没有回答你：在手机上看', 'wakes it. the venue told everyone something, or wants its wristband back': '点亮屏幕。场馆有通知，或请你交还手环',
   'wakes it. they called the meeting off: nobody is waiting for you': '点亮屏幕。对方取消了见面：没有人在等你', 'the venue, its team or your friend said something: look at your phone': '场馆、工作人员或你的朋友说了什么：看手机',
   'dim and still': '变暗且不闪', 'a quiet set: the venue asked, and your own settings come back after it': '安静演出：场馆要求的，结束后恢复你自己的设置',
@@ -699,6 +709,12 @@ const REFUSED_ZH = {
 };
 
 const LOST_ZH = {
+  'The app started again without tonight’s memory. Enter the passcode again now: until then nobody’s ask for help reaches this page.': '应用重新启动了，今晚之前的记录没有了。请马上重新输入口令：在那之前，这个页面收不到任何人的求助。',
+  'The app started again at {0#} without tonight’s memory.': '应用在 {0} 重新启动，之前的记录没有了。',
+  'Reports from before that are not listed. Phones that are open send their asks for help again by themselves. Walk the room once for anyone whose phone is off.': '在那之前的举报不会列在这里。开着应用的手机会自动再求助一次。请在场内走一圈，看看有没有手机没电的人需要帮助。',
+  'Tonight has not been saved since {0#}.': '从 {0} 起，今晚的记录没有存下来。',
+  'Everything works. If the app starts again before this line goes, the reports here are lost: write down what is still open.': '应用一切正常。但如果在这行字消失之前应用重新启动，这里的举报会丢失：请先把还没处理的记下来。',
+  'The line dropped before an answer came. Send the passcode again.': '还没收到答复，连接就断了。请再提交一次口令。', 'Not connected. This page goes on trying by itself.': '没有连接。页面会自动一直重试。',
   'Not connected since {0#}.': '从 {0} 起没有连接。', 'New reports are not shown here, and nothing you tap is sent. Check this device’s signal, and use another one meanwhile.': '这里收不到新举报，你点的任何操作都不会发出。请检查这台设备的信号，先用另一台。',
 };
 
@@ -792,7 +808,7 @@ const NOTMET_ZH = {
 };
 
 const NOTMETAT_ZH = {
-  'matched at {0#}. you did not get to meet.': '{0} 配对。没能见上面。',
+  'matched at {0#}': '{0} 配对', 'matched at {0#}. you did not get to meet.': '{0} 配对。没能见上面。',
 };
 
 const QUIZEDIT_ZH = {
@@ -822,7 +838,7 @@ const PARTS_ZH = {
 
 const PAUSED_ZH = {
   'The venue has paused the app': '场馆暂停了这个应用', 'follow what the staff here tell you. don’t go to a meeting spot now.': '请听现场工作人员的安排。现在不要去见面点。', 'your meeting waits. the other person sees this page too.': '你们的见面先等一等，对方看到的也是这个页面。', 'you are on nobody’s list. it goes on by itself when the team lets it.': '你现在不在任何人的列表里。工作人员恢复后会自动继续。', 'The friend you came with': '和你一起来的朋友', 'the app is on again.': '应用已恢复。',
-  'wakes it. the venue told everyone something, wants its wristband back or paused the app, or it is the time you set to leave': '点亮它。场馆通知了大家、要收回手环或暂停了应用，或者到了你设定的离开时间', 'The app paused.': '应用已暂停。', 'The app let go on.': '应用已恢复。', 'The app is paused, since': '应用已暂停，自', 'Pause the app': '暂停应用', 'For an emergency, or a show that has stopped. Every phone says so and tells people not to go to a meeting spot. Nobody is on a list and no new meeting begins. Asking for help, reporting and blocking still work.': '用于紧急情况或演出中断。每部手机都会显示暂停，并提醒大家不要去见面点。没有人会出现在列表里，也不会开始新的见面。求助、举报和拉黑仍然可用。', 'LET IT GO ON': '恢复', 'YES, PAUSE IT FOR EVERYONE': '确定，为所有人暂停', 'PAUSE IT': '暂停', 'Send an important notice too, so that people know what to do.': '也请发一条重要通知，让大家知道该怎么做。', 'The app is paused since {0#}.': '应用从 {0} 起暂停。', 'Every phone here says so.': '这里的每部手机都已显示。',
+  'wakes it. the venue told everyone something, wants its wristband back or paused the app, or it is the time you set to leave': '点亮它。场馆通知了大家、要收回手环或暂停了应用，或者到了你设定的离开时间', 'The app paused.': '应用已暂停。', 'The app let go on.': '应用已恢复。', 'The app is paused, since': '应用已暂停，自', 'Pause the app': '暂停应用', 'For an emergency, or a show that has stopped. Every phone says so and tells people not to go to a meeting spot. Nobody is on a list and no new meeting begins. Asking for help, reporting and blocking still work.': '用于紧急情况或演出中断。每部手机都会显示暂停，并提醒大家不要去见面点。没有人会出现在列表里，也不会开始新的见面。求助、举报和屏蔽仍然可用。', 'LET IT GO ON': '恢复', 'YES, PAUSE IT FOR EVERYONE': '确定，为所有人暂停', 'PAUSE IT': '暂停', 'Send an important notice too, so that people know what to do.': '也请发一条重要通知，让大家知道该怎么做。', 'The app is paused since {0#}.': '应用从 {0} 起暂停。', 'Every phone here says so.': '这里的每部手机都已显示。',
 };
 
 const PPAUSED_ZH = {
@@ -834,10 +850,11 @@ const DRILLLOW_ZH = {
 };
 
 const LOUDREAD_ZH = {
-  'Read on': '已读手机：', 'of the phones here:': '，这里共有：',
+  'Phones that have read it:': '已读手机：', 'phones here:': '现场手机：',
 };
 
 const CLIPLATER_ZH = {
+  'sending. keep the app open.': '正在发送，先别关掉应用。', 'that did not get through: the signal is too weak here. try again somewhere else.': '没有发出去：这里信号太弱。换个地方再试一次。',
   'not sent yet: no signal. it goes when the signal is back, if you keep the app open.': '还没发出：没有信号。只要不关掉应用，信号恢复后就会发出。',
 };
 

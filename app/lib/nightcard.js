@@ -1,9 +1,11 @@
 // Tonight as a picture to keep: the act, the venue, the date, and this person's own night in counts. Drawn on the phone and
 // handed to it. Nobody they met is on it, by name or otherwise, and it is sent nowhere.
 
-import { tr } from '../i18n/index.js';
+import { langNow, tr } from '../i18n/index.js';
 import { metCount } from './found.js';
+import { nightOf } from './phase.js';
 
+const DATES = { zh: 'zh-CN', hant: 'zh-TW' };
 const W = 1080;
 const H = 1350;
 const COLOURS = ['#4ED7F1', '#F2D65E', '#DA8CF2', '#FF9F4A'];
@@ -21,7 +23,8 @@ export function nightSaid(night, pick, date = new Date()) {
   if (pick) lines.push([pick, called ? 'my opener, and I called it' : 'my pick for the opener']);
   return {
     act: night?.show?.act || '', venue: night?.show?.venue || '',
-    date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), lines,
+    // The evening's date, also once it is past midnight, as the phone's language writes one.
+    date: new Date(nightOf(date) + 'T12:00').toLocaleDateString(DATES[langNow()] ?? 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), lines,
   };
 }
 

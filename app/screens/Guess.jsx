@@ -170,12 +170,12 @@ export function Teams({ watch, more, teams, score, onBack, onTeam, onTakeBack, o
                 <More className="more" onClick={() => onMore(t.handle, whoIs(t))} />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingRight: 6 }}>
-                <span className="small">{on ? 'You asked to team up' : whoIs(t)}</span>
-                <button type="button" className="btn-s" aria-pressed={on} aria-label={on ? SHOW.askedLabel : undefined}
+                <span className="small">{t.met ? 'You both said yes.' : on ? 'You asked to team up' : whoIs(t)}</span>
+                {t.met ? null : <button type="button" className="btn-s" aria-pressed={on} aria-label={on ? SHOW.askedLabel : undefined}
                   onClick={() => { if (on) { onTakeBack(t.handle); return; } setPending((p) => ({ ...p, [t.handle]: true })); onTeam(t.handle); }}
                   style={{ margin: '-6px 0', '--c': on ? 'var(--guess)' : 'var(--line)', '--f': on ? 'var(--guess)' : '#fff' }}>
                   {on ? SHOW.waved : 'TEAM UP?'}
-                </button>
+                </button>}
               </div>
             </div>
           );

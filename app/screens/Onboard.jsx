@@ -153,7 +153,7 @@ export function Venue({ shows, lost = false, loading, chosen, invited = null, on
         <div className="scroll" style={{ marginTop: 20 }}>
           {loading ? <span className="small">finding tonight's shows…</span> : null}
           <div role="status">
-            {lost ? <><p className="body" style={{ margin: 0 }}>{WHERE.lost}</p><p className="small" style={{ margin: '4px 0 12px' }}>{WHERE.lostSub}</p></> : null}
+            {lost && !shows.length ? <><p className="body" style={{ margin: 0 }}>{WHERE.lost}</p><p className="small" style={{ margin: '4px 0 12px' }}>{WHERE.lostSub}</p></> : null}
           </div>
           {found.map((s) => (
             <button key={s.room} type="button" className="show" aria-pressed={sel?.room === s.room} onClick={() => setSel(s)}>

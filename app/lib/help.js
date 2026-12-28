@@ -6,9 +6,36 @@
 export const ASKING_MS = 6000;
 export const ASK_AGAIN_MS = [8000, 30_000, 2 * 60_000, 5 * 60_000];
 export const ASK_OLD_MS = 10 * 60_000;
+/** How long after a cancel has arrived the ask is still not shown, for a view that was on its way before it. */
+export const TAKEN_BACK_MS = 15_000;
 
 /** The ask for help still open, or null. */
-export const helpNow = (view) => (view?.reported ?? []).filter((r) => r.help && !r.handledAt).at(-1) ?? null;
+export const helpNow = (view) => {
+  const open = (view?.reported ?? []).filter((r) => r.help && !r.handledAt).at(-1);
+  // Nobody on the team is there to read it, and nobody has said they are coming.
+  return open ? { ...open, ...(view.teamAway && !open.comingAt ? { away: true } : {}) } : null;
+};
+
+/** Is this the ask that was taken back? By the names this phone sent it under, or by its time. One made since has neither. */
+export const isOver = (help, over) => !!help && !!over?.over && ((!!help.name && !!over.but?.includes(help.name)) || help.at === over.at);
+
+/**
+ * The ask the team holds, as this phone keeps it for the night, after a view. A relay that starts again without its night has
+ * forgotten the ask while somebody still waits, so then it is asked again by itself: `lost` is what to ask. An ask the team
+ * dealt with is shown as such and is not lost, nor is one this person took back (`over`): that is held until the relay is known to
+ * have heard it (`settled`).
+ */
+export function heldAsk(view, open, { settled = true } = {}) {
+  const help = helpNow(view);
+  if (open?.over && !settled && (!help || isOver(help, open))) return { open, lost: null };
+  if (help) {
+    // `seen`: its time as last shown, which moves when it is asked again; a cancel with no signal, over a page loaded again, names it.
+    const same = open?.id === help.id && !open.over;
+    return { open: same && (open.seen ?? open.at) === help.at ? open : { id: help.id, at: same ? open.at : help.at, kind: help.kind ?? null, ...(same ? { seen: help.at } : {}), ...(help.low ? { low: true } : {}) }, lost: null };
+  }
+  const known = !open || open.over || (view?.reported ?? []).some((r) => r.help && r.id === open.id);
+  return { open: null, lost: known ? null : { kind: open.kind, at: open.at, again: true, ...(open.low ? { low: true } : {}) } };
+}
 
 /**
  * What changed since the last view, as one thing to say: the team is on the way, or it has dealt with a report. `known`

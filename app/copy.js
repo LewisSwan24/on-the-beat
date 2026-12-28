@@ -273,7 +273,14 @@ export const REACH = {
   none: 'you both kept it, but they left no way to reach them.',
 };
 
-export const CLIP_LATER = 'not sent yet: no signal. it goes when the signal is back, if you keep the app open.';
+/** A dance or a pose on its way. Half a megabyte takes a while in a full venue, so it is "sent" only once the relay has it. */
+export const CLIP = {
+  going: 'sending. keep the app open.',
+  sent: 'sent. it stays on the floor for an hour.',
+  sentBack: 'sent. only they see it — no names either way.',
+  later: 'not sent yet: no signal. it goes when the signal is back, if you keep the app open.',
+  unsent: 'that did not get through: the signal is too weak here. try again somewhere else.',
+};
 
 /** Pronouns: asked for in ABOUT ME, shown to the people you matched with and to nobody else. */
 export const PRONOUN = {
@@ -737,6 +744,8 @@ export const HELP = {
   notAsked: 'okay. the team was not asked.',
   waiting: 'You asked for help',
   waitingSub: 'the venue team has it. add where you are if you can.',
+  awaySub: 'nobody from the team has the app open right now, so do not wait for it. go to the bar, the door or anyone in a staff shirt.',
+  away: 'asked, but nobody from the team has the app open. go to the bar, the door or anyone in a staff shirt.',
   slowSub: 'nobody has answered yet. they have been called again. if you can, go to the bar, the door or anyone in a staff shirt now.',
   coming: 'Someone is on the way',
   comingSub: 'the venue team is coming to you.',
@@ -1028,7 +1037,7 @@ export const GUIDE = {
     { group: 'ask', face: ['FINISH', 'FINISH?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'FINISH: GET HELP or UNPAIR next. FINISH?: calls it off', sideHold: 'FINISH: asks FINISH? at once. FINISH?: asks your match to finish the meeting: SENDING, then ASKED' },
     { group: 'ask', face: ['GET HELP', 'GET HELP?', 'HOLD SIDE: YES'], facePress: 'calls it off', faceHold: 'NOT NOW', sidePress: 'GET HELP: UNPAIR next. GET HELP?: calls it off', sideHold: 'GET HELP: asks GET HELP? at once. GET HELP?: asks the venue team to come to you: SENDING, then ASKED' },
     { group: 'ask', face: ['FINISH?', 'SIDE: YES FACE: NO'], facePress: 'wakes it', faceHold: 'not yet: your match is told, and it does not go NOT NOW', sidePress: 'only wakes it', sideHold: 'yes: the meeting is finished for you both' },
-    { group: 'line', face: ['TEAM TOLD', 'HELP IS COMING', 'TEAM: SEE PHONE'], facePress: 'wakes it. you asked for help: the team knows, is on the way, or wrote to you', faceHold: 'NOT NOW. they still come', sidePress: '', sideHold: '' },
+    { group: 'line', face: ['TEAM TOLD', 'HELP IS COMING', 'TEAM: SEE PHONE', 'FIND STAFF'], facePress: 'wakes it. you asked for help: the team knows, is on the way, or wrote to you. FIND STAFF: nobody on the team has the app open, so go to them', faceHold: 'NOT NOW. they still come', sidePress: '', sideHold: '' },
     { group: 'ask', face: ['YOU OK?', 'SIDE: YES FACE: NO'], facePress: 'wakes it. the friend you came with is asking', faceHold: 'no: they are told to come and find you, and which area you are in', sidePress: 'only wakes it', sideHold: 'yes: they are told all is good' },
     { group: 'line', face: ['FRIEND: YOU OK?', 'FRIEND: COME', 'FRIEND: WAIT', 'FRIEND: LEAVING', 'FRIEND: ALL GOOD', 'FRIEND: NO ANSWER'], facePress: 'wakes it. the friend you came with is asking, has answered, or has not answered you for five minutes: it is on your phone', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },
     { group: 'line', face: ['LOW BATTERY'], facePress: 'wakes it. it may not last the night: ask for another where you got it', faceHold: 'NOT NOW', sidePress: '', sideHold: '' },

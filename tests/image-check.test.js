@@ -14,7 +14,10 @@ import { flyEnv, flyVolume, imageCheck, imagePlan, localDependencies, lockProble
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (f) => readFileSync(join(ROOT, f), 'utf8');
-const leftovers = () => readdirSync(tmpdir()).filter((n) => n.startsWith('otb-image-'));
+// What this run made: one that was killed may have left its own.
+const ours = () => readdirSync(tmpdir()).filter((n) => /^otb-(image|copy)-/.test(n));
+const before = new Set(ours());
+const leftovers = () => ours().filter((n) => !before.has(n));
 
 test('.dockerignore is read as a list of what is let through, after keeping everything out', () => {
   const real = parseDockerignore(read('.dockerignore'));
@@ -314,5 +317,4 @@ test('the command exits 1 and says the image would fail when a step fails', () =
 test('it leaves no temporary folder behind, after a failure either', async () => {
   await Promise.allSettled(started);
   assert.deepEqual(leftovers(), []);
-  assert.deepEqual(readdirSync(tmpdir()).filter((n) => n.startsWith('otb-copy-')), []);
 });
