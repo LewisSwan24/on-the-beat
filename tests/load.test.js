@@ -16,6 +16,14 @@ import { getHeapStatistics } from 'node:v8';
 
 const script = fileURLToPath(new URL('../scripts/load.mjs', import.meta.url));
 
+/** Waits for the probe to end, and ends one that hangs: its test would be over, and its file would wait for it for ever. */
+async function ended(child, ms = 110_000) {
+  const late = setTimeout(() => child.kill(), ms);
+  const code = await new Promise((done) => child.on('close', done));
+  clearTimeout(late);
+  return code;
+}
+
 /** Runs the probe with `args` (and `env` beside the process's own), and gives back its one stage's numbers and what it said on stderr. */
 async function rig(args, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'otb-load-test-'));
@@ -25,7 +33,7 @@ async function rig(args, env = {}) {
   let err = '';
   child.stderr.on('data', (d) => { err += d; });
   child.stdout.on('data', (d) => { err += d; });   // where it says that a worker died without reporting, and with what code
-  const code = await new Promise((done) => child.on('close', done));
+  const code = await ended(child);
   try {
     assert.equal(code, 0, 'the probe exited ' + code + '; stderr: ' + err);
     const { results } = JSON.parse(readFileSync(out, 'utf8'));
@@ -99,7 +107,7 @@ test('LOAD_RELAY_ARGS takes node flags and nothing else: a word that is not one 
   let err = '';
   child.stdout.on('data', (d) => { out += d; });
   child.stderr.on('data', (d) => { err += d; });
-  const code = await new Promise((done) => child.on('close', done));
+  const code = await ended(child);
   assert.equal(code, 2, 'it stopped with a usage error');
   assert.match(err, /LOAD_RELAY_ARGS takes node flags.*"my-script\.js"/, 'it names the word it will not take');
   assert.ok(!out.includes('stage 1'), 'no stage was begun');

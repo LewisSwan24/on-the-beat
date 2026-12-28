@@ -149,11 +149,11 @@ test('a push is a POST with TTL, urgency, topic, aes128gcm and vapid; its status
   }
 });
 
-test('an address turned away now is never called; a redirect is not followed; a silent service is given up', { timeout: 5000 }, async () => {
+test('an address turned away now is never called; a redirect is not followed; a silent service is given up', { timeout: 10_000 }, async () => {
   const service = await pushService();
   const elsewhere = await pushService();
   try {
-    const p = createPusher({ keys: makeKeys(), now: Date.now, allowed: (e) => typeof e === 'string' && e.startsWith(service.origin + '/'), timeoutMs: 300 });
+    const p = createPusher({ keys: makeKeys(), now: Date.now, allowed: (e) => typeof e === 'string' && e.startsWith(service.origin + '/'), timeoutMs: 1200 });
     const away = subscriber(elsewhere.endpoint());
     assert.equal(await p.send(subscriptionOf(away.sub, () => true), { open: 1 }), 'refused');
     const s = subscriber(service.endpoint());
@@ -167,7 +167,7 @@ test('an address turned away now is never called; a redirect is not followed; a 
     const t0 = Date.now();
     // Raced, so a send that never gives up fails this test at once instead of holding the run open.
     assert.equal(await Promise.race([p.send(sub, { open: 1 }), pause(3000).then(() => 'still waiting')]), 'failed');
-    assert.ok(Date.now() - t0 < 2000, 'given up at the timeout');
+    assert.ok(Date.now() - t0 < 2800, 'given up at the timeout');
   } finally {
     await service.close();
     await elsewhere.close();

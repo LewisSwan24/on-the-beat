@@ -1,7 +1,7 @@
 // ON THE BEAT — a shows file, read as the relay will read it, before it is uploaded.
 //
 //   npm run shows                     # the list that ships with the relay
-//   npm run shows -- <file.json>      # a copy on this laptop, on its way to /data/shows.json
+//   npm run shows -- <file.json>      # another file: a copy, or the SHOWS file of a relay of your own
 //
 // The relay checks a shows file only as it starts, and says what it dropped in its log (docs/show-night.md): by then the
 // machine has restarted. This runs the relay's own checks first, then says what a guest would get from each show, and

@@ -67,17 +67,25 @@ const HEARD_MAX = 16;                 // the most bands one report may name
 const HUSHED = { sound: false, beat: false, calm: true, dimmer: true };
 const TELL_TICK_MS = 20_000;
 const TELL_GAP_MS = 1000;             // a phone hands over its subscription at most this often
+const ENDED_MAX = 1000;
+// When a phone was last heard moves with its every ping, and decides only what happens an hour later. Kept to the minute,
+// a room where nobody does anything is not written again every time the night is saved.
+const HEARD_KEPT_MS = 60_000;
+const UNKEPT_MS = 4000;              // a night not kept for this long is said to staff: a new key takes less
+const TEAM_GONE_MS = 20_000;          // how long no staff page is open before somebody waiting for help is told that
 const NEAR_TICK_MS = 5000;            // how often each room works out who is near whom
+const VIEW_COST_MS = 0.003;           // what one person's view costs for each person in the room, where no clock can say: 29 ms for a push to 100 (a laptop, 27 Dec 2026)
 const PUSH_GAP_MS = 100;              // a room's views go out at most this often: a burst of changes is one push
 const PUSH_SLACK = 4;                 // and a room waits this many times what its pushes cost, so pushing is a quarter of the relay's time at most
 const LOST_MS = 2 * 60_000;           // a wristband not heard from for this long, that did not say it was switching off
-const CALL_LANGS = ['en', 'zh', 'hant'];   // what a sleeping phone may be told in (app/public/sw.js)
+const CALL_LANGS = ['en', 'zh', 'hant'];   // what a sleeping phone may be told in (app/public/sw.js, staff-sw.js)
+const pushLang = (l) => (CALL_LANGS.includes(l) && l !== 'en' ? { lang: l } : {});   // a staff device's, said only when it is not English
 const HELP_ROOM = 20;                 // people let into a full room because they ask for the venue's team
 const LOUD_MS = 30_000;               // an important notice is heard on a wristband through a quiet set for this long
 const TRY_ALERT_MS = 10_000;          // staff try the alert at most this often a venue
 const POCKET_MS = 4000;               // a phone nobody is looking at is caught up at most this often
 const PUSH_GAP_MAX_MS = 2000;         // however much a push costs, a room's views are never held longer than this
-const ONCE_KEPT = 4000;              // the newest actions a room remembers having done, so that one said again is not done twice
+const ONCE_KEPT = 100;               // the newest actions a room remembers of each person, so that one said again is not done twice: more than a phone keeps to say again
 const FRAMES_AT_ONCE = 40;            // frames one socket may send at once: far past a reconnect's burst
 const FRAMES_A_SECOND = 20;           // and the rate it earns them back; a phone or a band says one every two seconds
 // Nothing a phone or a band says comes near this size but a clip, so a frame this big is charged to a budget of its own
@@ -279,11 +287,13 @@ export function readStaffCodes(text) {
  * the night; the machine's own by default.
  * `clipEveryMs` is how often a socket earns back one of its three big (clip-sized) frames; CLIP_EVERY_MS, a test sets it.
  * `pushSlack` is how many times a room's push cost it waits before the next (PUSH_SLACK), and `pushClock` reads the milliseconds
- * a push is timed by (performance.now()); a test moves them.
+ * a push is timed by (performance.now()); a test moves them. Null, for a host whose clock stands still while code runs
+ * (cloudflare/worker.js), and a push costs what the views worked out in it are known to (VIEW_COST_MS).
  * `lightsEveryMs` is how often every wristband's face is redrawn (1000); a test stretches it to see what a change sends at once.
  * `staffTokensMax` and `staffTokensPerVenue` are how many staff sign-ins the relay keeps in all and for one venue
  * (STAFF_TOKENS_MAX, STAFF_TOKENS_PER_VENUE); the oldest goes first, a test sets them small.
  * `staffCodes` is STAFF_CODES (readStaffCodes()): the venues with a staff page, and their passcodes' entries.
+ * `keeping` says how the night's storage does where that can fail without a write failing: { kept, lost } (cloudflare/seal.js).
  * `nightFile` is where the night is kept across a restart, or none: in memory only
  * (docs/superpowers/specs/2026-09-29-restart-persistence-design.md). `saveEveryMs` is how often it is written,
  * when it changed.
@@ -300,7 +310,7 @@ export function readStaffCodes(text) {
  */
 export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile, maxBands = 5_000, maxRooms = 5_000,
   clock = Date.now, pairCheckMs = PAIR_CHECK_MS, bandAloneMs = BAND_ALONE_MS, graceMs = GRACE_MS, nightTz,
-  clientIpHeader, allClipsMax = ALL_CLIPS_MAX, clipEveryMs = CLIP_EVERY_MS, lightsEveryMs = 1000, pushSlack = PUSH_SLACK, pushClock = () => performance.now(), staffTokensMax = STAFF_TOKENS_MAX, staffTokensPerVenue = STAFF_TOKENS_PER_VENUE, staffCodes = process.env.STAFF_CODES, nightFile, saveEveryMs = 1000,
+  clientIpHeader, keeping = null, allClipsMax = ALL_CLIPS_MAX, clipEveryMs = CLIP_EVERY_MS, lightsEveryMs = 1000, pushSlack = PUSH_SLACK, pushClock = () => performance.now(), staffTokensMax = STAFF_TOKENS_MAX, staffTokensPerVenue = STAFF_TOKENS_PER_VENUE, staffCodes = process.env.STAFF_CODES, nightFile, saveEveryMs = 1000,
   pushKeysFile, pushAllowed = isPushService, pushEveryMs = PUSH_EVERY_MS, staffCheck = checkCode,
   loadEveryMs = 0, loadSay = (line) => console.log(line), loadMeter, appCsp = 'full', handlesMax = HANDLES_MAX, cardsMax = CARDS_MAX, peopleMax = PEOPLE_MAX } = {}) {
   const now = () => clock();
@@ -331,6 +341,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     set(ref, c) { super.set(ref, c); disk?.write(ref, c.buf); return this; }
     delete(ref) { const had = super.delete(ref); if (had) disk?.remove(ref); return had; }
   }
+  const startedAt = now();
+  let unread = false;    // there was a night file for tonight, or something in its place, and it could not be read
   const saved = readNight();
   const here = fileURLToPath(new URL('..', import.meta.url));
   const dist = root ?? join(here, 'dist');
@@ -459,6 +471,10 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     return to === null ? null : (Math.floor(now() / 60_000) + to) * 60_000;
   }
 
+  // What a room's handles are made from: of this relay's lasting keys, the venue and the night. So a relay that lost the night
+  // makes the same handles again, and a phone that says once more whom it blocked still means the same person.
+  const saltFor = (key) => pusher.nameFor('room|' + key + '|' + nightOf(now(), nightTz));
+
   function roomFor(key) {
     if (!rooms.has(key)) {
       if (rooms.size >= maxRooms) {
@@ -467,11 +483,13 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       }
       // sound, beat: each person's switches, as their phone last said them. Leaving forgets them; the grace does not.
       // The room reads the relay's clock: a wave's number is the time it was made, so it only goes up.
-      rooms.set(key, { key, room: createRoom({ spots: spotsFor(key), gapAt: () => gapAt(key), house: houseOf(shows.find((s) => s.id === key)), quiz: quizFor(key), clipKind: (ref) => clipKindOf(key, ref), now, ledger: handles }), sockets: new Set(), clips: new Clips(), left: new Map(), heard: new Map(), sound: new Map(), beat: new Map(), calm: new Map(), dimmer: new Map(), slow: new Map(), tells: new Map(), staff: new Set() });
+      rooms.set(key, { key, room: createRoom({ salt: saltFor(key), spots: spotsFor(key), gapAt: () => gapAt(key), house: houseOf(shows.find((s) => s.id === key)), quiz: quizFor(key), clipKind: (ref) => clipKindOf(key, ref), now, ledger: handles }), sockets: new Set(), clips: new Clips(), left: new Map(), heard: new Map(), sound: new Map(), beat: new Map(), calm: new Map(), dimmer: new Map(), slow: new Map(), tells: new Map(), staff: new Set() });
     }
     return rooms.get(key);
   }
 
+  let worked = 0;   // ms of views worked out so far, by VIEW_COST_MS
+  const costNow = pushClock ?? (() => worked);
   /**
    * Every change in a room ends here. Working out a view is a pass over the room for each of its phones, so
    * one push per change let one socket's burst of changes stall the whole relay. Now a room's views go out
@@ -487,9 +505,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       r.due = null;
       r.pushedAt = Date.now();
       if (closing) return;
-      const began = pushClock();
+      const began = costNow();
       safely('push', () => pushNow(r));
-      const spent = pushClock() - began;
+      const spent = costNow() - began;
       r.pushCost = r.pushCost === undefined ? spent : (r.pushCost + spent) / 2;
     }, Math.max(0, (r.pushedAt ?? 0) + gap - Date.now()));
   }
@@ -539,6 +557,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     }
     ws.behind = false;
     ws.viewedAt = Date.now();
+    worked += r.room.size() * VIEW_COST_MS;
     const view = r.room.viewFor(ws.me, board);
     if (!view) return;
     const b = worn.get(ws.me) ?? null;
@@ -549,6 +568,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     view.me.clip = addressed(view.me.clip, ws.me);
     // Whether a report here reaches anyone: only a venue with a staff page has a team to read it.
     view.team = staffEntries.has(r.key);
+    // Said only to someone who has asked for help and is waiting: nobody on the team would hear of it just now.
+    if (awayFor(r, view)) view.teamAway = true;
     for (const c of view.floor) c.ref = addressed(c.ref, ws.me);
     if (ws.parts) {
       const held = heldOf(view);
@@ -607,11 +628,13 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
    * browser's push service, unless the app is on their screen or a wristband on their wrist says it already. A service
    * that has let the device go ends it, and so does the night.
    */
+  const ended = new Set();   // addresses a push service has let go, by endpoint: in memory only, the newest ENDED_MAX
   function callAsleep(r, board) {
     r.calledAt = Date.now();
     r.callsDue = false;
     for (const [me, tell] of r.tells) safely('call', () => {
       const view = tell.sub && r.room.has(me) ? r.room.viewFor(me, board, { lists: false }) : null;
+      if (view && awayFor(r, view)) view.teamAway = true;
       if (!view) return;
       const looking = !!bandOf(r.key, me)?.ws || [...r.sockets].some((s) => s.me === me && s.seen);
       const times = view.times ?? r.room.card() ?? shows.find((s) => s.id === r.key);
@@ -619,7 +642,13 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (!kind) return;
       const sub = tell.sub;
       pusher.send(sub, { call: kind, lang: tell.lang }, placeOf(kind)).then((status) => {
-        if ([404, 410, 403, 'refused'].includes(status) && tell.sub === sub) r.tells.delete(me);
+        if (![404, 410, 403, 'refused'].includes(status) || tell.sub !== sub) return;
+        r.tells.delete(me);
+        // Its phone has to hear it, or its settings go on saying that notifications are on. Asleep, it hears when it next
+        // offers the same address.
+        ended.add(sub.endpoint);
+        if (ended.size > ENDED_MAX) ended.delete(ended.values().next().value);
+        toPerson(r, me, { t: 'tell', on: false, again: true });
       });
     });
   }
@@ -701,6 +730,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!b.ws) return;
     const r = b.key ? rooms.get(b.key) : null;
     const view = r?.room.viewFor(b.person, board, { lists: false }) ?? null;
+    if (view && awayFor(r, view)) view.teamAway = true;
     const sound = r?.sound.get(b.person) ?? null;
     const beat = r?.beat.get(b.person) ?? null;
     const calm = r?.calm.get(b.person) ?? null;
@@ -856,13 +886,28 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   /** HELP from the wrist, held to say yes: the venue's team is asked to come, as from the phone and under its limits. */
   function helpFromBand(ws, b) {
     const r = b.person && staffEntries.has(b.key) ? rooms.get(b.key) : null;
-    const ok = !!r?.room.has(b.person) && (r.room.hasHelp(b.person) || takeReport(r, b.person, ws.addr, { help: true, low: r.room.asksLow(b.person) }));
+    const ok = !!r?.room.has(b.person) && (r.room.askedAgain(b.person) || takeReport(r, b.person, ws.addr, { help: true, low: r.room.asksLow(b.person) }));
     ws.send(JSON.stringify({ t: 'help', ok }));
     return ok;
   }
 
   /** Why a report was not taken, for the phone to say: nobody is behind what it named, or too many came. */
   const takenWhy = (r, me, m) => (m.handle && !r.room.knows(me, m.handle) ? 'report about nobody' : 'report refused');
+
+  /** The name a phone gave what it sent, or null. */
+  const nameOf = (m) => (typeof m.once === 'string' && m.once.length <= 24 ? m.once : null);
+  /** Under each person's own id, so that nobody's many names push out another's. False for one that is here already. */
+  function remember(r, me, name) {
+    r.once ??= new Map();
+    if (!r.once.has(me)) r.once.set(me, new Set());
+    const names = r.once.get(me);
+    if (names.has(name)) return false;
+    names.add(name);
+    if (names.size > ONCE_KEPT) names.delete(names.values().next().value);
+    return true;
+  }
+  /** What a phone has let go of comes to nothing, if an old line of its own brings it after this (app/lib/net.js). */
+  const letGo = (r, me, but) => { if (Array.isArray(but)) for (const name of but.slice(0, 8)) if (typeof name === 'string' && name.length <= 24) remember(r, me, name); };
 
   /**
    * One report, or one ask for help, from a person: ten an hour each and sixty a network, of either. Both count every one sent, so
@@ -875,9 +920,11 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!person || !network) return false;
     // To the venue's staff page, with the push that follows, and to its staff devices' notifications. The log says
     // one came and nothing it says: logs are kept.
-    if (!r.room.report(me, m.handle || null, m.why, { help: m.help === true, kind: m.kind, quote: m.quote === true, low: m.low === true })) return false;
+    if (!r.room.report(me, m.handle || null, m.why, { help: m.help === true, kind: m.kind, quote: m.quote === true, low: m.low === true, name: nameOf(m) })) return false;
     console.log('REPORT', plain(r.key), r.room.reports().at(-1).id);
+    if (m.help === true) save();   // written down before anybody is told: a stop before the next saving would forget somebody who waits
     alertStaff(r.key, m.help === true);
+    r.unheard = heardByNobody(r);   // their phone's next view says it, with the ask
     return true;
   }
 
@@ -1174,7 +1221,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     const key = venueKey(m.venue);
     if (typeof m.token === 'string') {
       const t = tokens.get(tokenHashOf(m.token));
-      if (!t || t.key !== key || t.night !== nightOf(now(), nightTz)) { answer({ ok: false, why: 'expired' }); return; }
+      if (!t || t.key !== key || t.night !== nightOf(now(), nightTz)) { answer({ ok: false, why: lostNight() ? 'lost' : 'expired' }); return; }
       signIn(ws, key, m.token, t.night);
       return;
     }
@@ -1377,7 +1424,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   function reportBy(ws, m) {
     if (typeof m.id !== 'string' || typeof m.on !== 'boolean') return;
     const r = rooms.get(ws.staff.key);
-    if (r?.staff.has(ws) && (m.t === 'coming' ? r.room.markComing(m.id, m.on) : r.room.bench(m.id, m.on))) {
+    if (r?.staff.has(ws) && (m.t === 'coming' ? r.room.markComing(m.id, m.on, { who: m.who, by: typeof m.by === 'string' ? m.by : '', all: m.all === true }) : r.room.bench(m.id, m.on))) {
       if (m.t === 'coming') push(r); else changedBy(r, m.on ? 'off' : 'on');
     }
   }
@@ -1386,7 +1433,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   function takeBy(ws, m) {
     if (typeof m.id !== 'string' || typeof m.by !== 'string') return;
     const r = rooms.get(ws.staff.key);
-    if (r?.staff.has(ws) && r.room.takeOn(m.id, m.by)) push(r);
+    if (r?.staff.has(ws) && r.room.takeOn(m.id, m.by, m.was)) push(r);
   }
 
   /** The team's own words on a report, for whoever has the page next. */
@@ -1410,9 +1457,20 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   }
 
   /** What staff said for the venue (its opener, notice, times and closed cards), to its staff sockets not yet told it. */
+  let unkeptAt = 0;       // since when tonight is in memory alone though it should be kept, or 0
+  let keptSaid = 'null';
+  /** Whether this relay started tonight without what it held before: a file it could not read, or a key that was not there. */
+  const lostNight = () => (unread || !!keeping?.().lost) && nightOf(startedAt, nightTz) === nightOf(now(), nightTz);
+  /** What staff are told of it: { lost: when it started without the night, since: when it stopped being kept }, or null when all is well. */
+  function keepingOut() {
+    const lost = lostNight();
+    const since = unkeptAt && now() - unkeptAt >= UNKEPT_MS ? unkeptAt : 0;
+    return lost || since ? { ...(lost ? { lost: startedAt } : {}), ...(since ? { since } : {}) } : null;
+  }
+
   function saidTo(r, sockets = r.staff) {
     if (!sockets.size) return;
-    const said = { devices: signedIn(r).size, opener: r.room.opener(), notice: r.room.notice(), times: r.room.times(), closed: r.room.closed(), quiz: r.room.hasQuiz(), written: r.room.written(), plans: r.room.plans(), board: r.room.teamBoard(), log: r.room.teamLog(), cardPlans: r.room.cardPlans(), waits: r.room.waits(), handed: r.room.handed(), info: r.room.info(), quietSet: r.room.quietSet(), quietNext: r.room.quietNext(), places: r.room.places(), seated: r.room.seated(), paused: r.room.paused(), loudRead: r.room.loudRead(), wristbands: { ...wristbandsOf(r), markers: r.room.markersOut() }, pulse: { ...r.room.pulse(), ...(r.room.size() >= peopleMax ? { full: peopleMax } : {}) } };
+    const said = { keeping: keepingOut(), devices: signedIn(r).size, opener: r.room.opener(), notice: r.room.notice(), times: r.room.times(), closed: r.room.closed(), quiz: r.room.hasQuiz(), written: r.room.written(), plans: r.room.plans(), board: r.room.teamBoard(), log: r.room.teamLog(), cardPlans: r.room.cardPlans(), waits: r.room.waits(), handed: r.room.handed(), info: r.room.info(), quietSet: r.room.quietSet(), quietNext: r.room.quietNext(), places: r.room.places(), seated: r.room.seated(), paused: r.room.paused(), loudRead: r.room.loudRead(), wristbands: { ...wristbandsOf(r), markers: r.room.markersOut() }, pulse: { ...r.room.pulse(), ...(r.room.size() >= peopleMax ? { full: peopleMax } : {}) } };
     for (const [t, value] of Object.entries(said)) {
       const text = JSON.stringify({ t, [t]: value });
       for (const ws of sockets) {
@@ -1425,6 +1483,18 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   // ---------- staff devices' notifications (docs/superpowers/specs/2026-09-29-staff-push-design.md §3) ----------
 
   /** Tonight's sign-ins at a venue that hold a subscription, the oldest subscription first. */
+  /** Whether this person waits for help that nobody on the team would hear of. */
+  const awayFor = (r, view) => !!r.unheard && view.reported.some((x) => x.help && !x.handledAt);
+
+  /**
+   * Whether an ask for help at this venue is heard by nobody: no staff page open, for longer than one takes to load again,
+   * and no device of the team's that a notification reaches. `r.unheard` is what the phones were last told.
+   */
+  function heardByNobody(r) {
+    if (r.staff.size || subscribed(r.key).length) r.teamAt = now();
+    return now() - (r.teamAt ?? -Infinity) > TEAM_GONE_MS;
+  }
+
   function subscribed(key) {
     const tonight = nightOf(now(), nightTz);
     return [...tokens.values()].filter((t) => t.key === key && t.night === tonight && t.push).sort((a, b) => a.push.at - b.push.at);
@@ -1438,7 +1508,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     for (const other of tokens.values()) if (other.push?.endpoint === sub.endpoint) delete other.push;
     const held = subscribed(t.key).filter((x) => x !== t);
     while (held.length >= PUSH_SUBS_MAX) delete held.shift().push;
-    t.push = { ...sub, at: now(), ...(m.urgent === true ? { urgent: true } : {}) };
+    t.push = { ...sub, at: now(), ...(m.urgent === true ? { urgent: true } : {}), ...pushLang(m.lang) };
     ws.send(JSON.stringify({ t: 'push', ok: true }));
   }
 
@@ -1502,7 +1572,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       safely('alert', () => { if (w.again && openAt(key) > 0) pushAll(key); });
     }, pushEveryMs);
     // One that somebody is on the way to is urgent again when its words have changed since.
-    const help = (rooms.get(key)?.room.reports() ?? []).filter((x) => x.help && !x.handledAt && (!x.comingAt || x.wordsAt > x.comingAt)).length;
+    const help = (rooms.get(key)?.room.reports() ?? []).filter((x) => x.help && !x.handledAt && (!x.comingAt || x.unsure === x.comingAt || x.wordsAt > x.comingAt)).length;
     const urgent = help > 0 || !!rooms.get(key)?.room.urgentWaits();
     const payload = { venue: shows.find((s) => s.id === key)?.venue ?? key, open: openAt(key), ...(help ? { help } : urgent ? { urgent: true } : {}) };
     sendAll(key, payload, !urgent);
@@ -1528,7 +1598,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!held.length) return;
     Promise.all(held.map((t) => {
       const sub = t.push;
-      return pusher.send(sub, payload, payload.test ? 'test' : 'reports').then((status) => ({ t, sub, status }));   // a test never takes a real one's place
+      return pusher.send(sub, { ...payload, ...pushLang(sub.lang) }, payload.test ? 'test' : 'reports').then((status) => ({ t, sub, status }));   // a test never takes a real one's place
     })).then((results) => {
       let sent = 0;
       let gone = 0;
@@ -1635,13 +1705,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     if (!r) return;
     const room = r.room, me = ws.me;
     // An action said again on a new socket, because its phone could not tell whether it had arrived (app/lib/net.js): done once.
-    if (typeof m.once === 'string' && m.once.length <= 24) {
-      r.once ??= new Set();
-      const name = me + '|' + m.once;
-      if (r.once.has(name)) return;
-      r.once.add(name);
-      if (r.once.size > ONCE_KEPT) r.once.delete(r.once.values().next().value);
-    }
+    if (nameOf(m) !== null && !remember(r, me, m.once)) return;
     switch (m.t) {
       case 'profile': room.setProfile(me, { name: m.name, contact: m.contact }); break;
       case 'arm':
@@ -1687,6 +1751,11 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         if (m.sub && now() - (ws.toldAt ?? -Infinity) < TELL_GAP_MS) return;
         ws.toldAt = now();
         const sub = m.sub ? subscriptionOf(m.sub, pushAllowed) : null;
+        if (sub && ended.has(sub.endpoint)) {
+          ws.toldAt = undefined;   // the new address it makes is not one offer too many
+          ws.send(JSON.stringify({ t: 'tell', on: false, again: true }));
+          return;
+        }
         const had = r.tells.get(me);
         if (sub) r.tells.set(me, { ...had, sub, hush: m.hush === true, lang: CALL_LANGS.includes(m.lang) ? m.lang : 'en' });
         else r.tells.delete(me);
@@ -1719,14 +1788,14 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       case 'unblock': room.unblock(me, m.handle); break;
       case 'report': {
         // Changing the words of an ask for help already open is not another report.
-        if (m.help === true && room.hasHelp(me)) { if (room.report(me, null, m.why, { help: true, kind: m.kind, low: m.low === true }) === 'words') alertStaff(r.key, true); break; }
+        if (m.help === true && room.hasHelp(me)) { if (room.report(me, null, m.why, { help: true, kind: m.kind, low: m.low === true, name: nameOf(m) }) === 'words') alertStaff(r.key, true); break; }
         if (!takeReport(r, me, ws.addr, m)) ws.send(JSON.stringify({ t: 'error', why: takenWhy(r, me, m), ...(m.help === true ? { help: true } : {}) }));
         break;
       }
       case 'reportMore':
         if (room.reportMore(me, String(m.id ?? ''), m.text)) alertStaff(r.key);
         break;
-      case 'helpOver': room.helpOver(me); break;
+      case 'helpOver': letGo(r, me, m.but); if (room.helpOver(me, m)) save(); break;   // or a stop would call the team again for one who is fine
       case 'fill': {
         // A venue card: made by the first fill with a venue, then each empty field first in wins (spec §1). The
         // address is counted here and never passed to the room: the night file must not hold addresses.
@@ -1792,6 +1861,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         break;
       }
       case 'unclip':
+        // One still on its way on a line the phone has let go of comes to nothing (app/lib/net.js).
+        letGo(r, me, m.but);
         // Every dance of theirs here, now: the bytes too, so an address somebody still has opens nothing.
         for (const [ref, c] of r.clips) if (c.by === me) r.clips.delete(ref);
         room.unclip(me);
@@ -2046,6 +2117,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (sent) r.noticeAt = now();
       const go = r.room.goDue();        // somebody's own time to leave
       const ended = r.room.endTimers();   // a card shown for a while, whose while is up
+      const was = r.unheard;
+      r.unheard = heardByNobody(r);
+      const team = was !== r.unheard && r.room.openHelps();
       const again = r.room.helpWaiting();   // somebody asked for help, and nobody on the team has answered
       if (again) alertStaff(r.key, true);
       const loud = r.room.quietOver();
@@ -2053,7 +2127,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       if (hush) r.room.logAdd('quiet');
       const cards = r.room.cardsDue();      // cards staff planned to close or open now
       if (cards) r.room.logAdd(r.room.closed() ? 'closed' : 'open', (r.room.closed()?.cards ?? []).join());
-      if (near || sent || go || ended || again || loud || hush || cards || late) push(r);
+      if (near || team || sent || go || ended || again || loud || hush || cards || late) push(r);
       else saidTo(r);   // a wristband gone quiet changes nothing on a phone, and staff see it here
     });
   }
@@ -2140,8 +2214,8 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
       }
       const forgotten = [...over, ...r.room.forgetLeft(lastNight)];
       if (!forgotten.length) continue;
-      if (r.once) r.once = new Set([...r.once].filter((x) => !forgotten.includes(x.slice(0, x.indexOf('|')))));
       for (const me of forgotten) {
+        r.once?.delete(me);
         for (const [ref, c] of r.clips) if (c.by === me) r.clips.delete(ref);
         for (const kept of [r.heard, r.sound, r.beat, r.calm, r.dimmer, r.slow, r.tells]) kept.delete(me);
         // Worn or away: a wristband away now comes back to its owner's phone or to letters, never to last night's person.
@@ -2202,7 +2276,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     return {
       staffKey: staffKey.toString('hex'),
       rooms: [...rooms.values()].map((r) => ({
-        key: r.key, room: r.room.dump(), heard: [...r.heard], sound: [...r.sound], beat: [...r.beat], calm: [...r.calm], dimmer: [...r.dimmer], slow: [...r.slow], tells: [...r.tells].map(([me, { sub, hush, lang }]) => [me, { sub, hush, lang }]),
+        key: r.key, room: r.room.dump(), heard: [...r.heard].map(([me, at]) => [me, at - at % HEARD_KEPT_MS]), sound: [...r.sound], beat: [...r.beat], calm: [...r.calm], dimmer: [...r.dimmer], slow: [...r.slow], tells: [...r.tells].map(([me, { sub, hush, lang, known, waveAt }]) => [me, { sub, hush, lang, waveAt, ...(known ? { known: [...known] } : {}) }]),
         // The video is in its own file; what the night needs to serve it again is here.
         clips: [...r.clips].map(([ref, c]) => [ref, { mime: c.mime, by: c.by, slot: c.slot, at: c.at }]),
       })),
@@ -2236,6 +2310,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
     }
     if (!why && nightOf(saved.at, nightTz) !== nightOf(now(), nightTz)) why = 'another night';
     if (!why) return saved;
+    unread = why !== 'another night';
     console.log(why === 'another night' ? 'night: from another night, discarded' : 'night: unreadable (' + why + '), discarded');
     try { store.remove(); } catch { /* the next write replaces it */ }
     return null;
@@ -2248,7 +2323,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   function tokenFrom({ key, night, entry, push }) {
     if (typeof entry !== 'string' || entry !== printOf(key)) return null;
     const sub = push && subscriptionOf({ endpoint: push.endpoint, keys: { p256dh: push.p256dh, auth: push.auth } }, pushAllowed);
-    return sub ? { key, night, entry, push: { ...sub, at: Number(push.at) || 0, ...(push.urgent === true ? { urgent: true } : {}) } } : { key, night, entry };
+    return sub ? { key, night, entry, push: { ...sub, at: Number(push.at) || 0, ...(push.urgent === true ? { urgent: true } : {}), ...pushLang(push.lang) } } : { key, night, entry };
   }
 
   /**
@@ -2305,7 +2380,9 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
           key: String(e.key), room: createRoom({ spots: spotsFor(e.key), gapAt: () => gapAt(String(e.key)), house: houseOf(shows.find((s) => s.id === String(e.key))), quiz: quizFor(String(e.key)), clipKind: (ref) => clipKindOf(String(e.key), ref), now, restore: e.room, ledger: handles, clipKept: (ref) => back[i].has(ref) }),
           sockets: new Set(), clips: back[i], left: new Map(), heard: new Map(e.heard), sound: new Map(e.sound), beat: new Map(e.beat), calm: new Map(Array.isArray(e.calm) ? e.calm : []), dimmer: new Map(Array.isArray(e.dimmer) ? e.dimmer : []), slow: new Map(Array.isArray(e.slow) ? e.slow : []), tells: new Map((Array.isArray(e.tells) ? e.tells : []).flatMap(([me, t]) => {
             const sub = subscriptionOf({ endpoint: t?.sub?.endpoint, keys: { p256dh: t?.sub?.p256dh, auth: t?.sub?.auth } }, pushAllowed);
-            return sub ? [[me, { sub, hush: t.hush === true, lang: CALL_LANGS.includes(t.lang) ? t.lang : 'en' }]] : [];
+            // What it was told already, or a restart would take what is waiting to be said for old news.
+            const told = Array.isArray(t.known) ? { known: new Set(t.known.filter((k) => typeof k === 'string')), waveAt: Number.isFinite(t.waveAt) ? t.waveAt : undefined } : {};
+            return sub ? [[me, { sub, hush: t.hush === true, lang: CALL_LANGS.includes(t.lang) ? t.lang : 'en', ...told }]] : [];
           })), staff: new Set(),
         })),
         bands: saved.bands.map((e) => Object.assign(makeBand(String(e.id), null), {
@@ -2321,6 +2398,7 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
         })),
       };
     } catch (e) {
+      unread = true;
       console.log('night: unreadable (' + e.name + '), discarded');
       try { store.remove(); } catch { /* the next write replaces it */ }
       return;
@@ -2369,7 +2447,14 @@ export function createRelay({ port = 0, host = '0.0.0.0', root, shows: showsFile
   }
 
   // Every saveEveryMs, written if it changed: an idle relay writes nothing.
-  const keeper = store ? setInterval(() => safely('save', () => save()), saveEveryMs) : null;
+  const keeper = store ? setInterval(() => safely('save', () => {
+    const wrote = save();
+    if (wrote !== 'failed' && (keeping?.().kept ?? true)) unkeptAt = 0; else unkeptAt ||= now();
+    const said = JSON.stringify(keepingOut());
+    if (said === keptSaid) return;
+    keptSaid = said;
+    for (const r of rooms.values()) saidTo(r);
+  }), saveEveryMs) : null;
 
   if (saved) restoreNight(saved);
   clearClips();

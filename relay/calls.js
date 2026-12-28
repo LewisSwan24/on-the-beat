@@ -43,6 +43,8 @@ function standing(view, waves, now) {
   for (const r of view.reported ?? []) {
     if (!r.help || r.low) continue;
     if (r.offAt) out.push(['notcoming', 'o' + r.id + '@' + r.offAt]);
+    // Or for a team that has all gone from the app since they asked: the same words, once.
+    if (view.teamAway && !r.comingAt && !r.handledAt) out.push(['notcoming', 'w' + r.id]);
     if (r.handledAt && !r.okAt) out.push(['helped', 'h' + r.id + '@' + r.handledAt]);
   }
   for (const r of view.reported ?? []) if (r.reply && !r.low && !r.handledAt) out.push(['reply', 'r' + r.id + '@' + r.reply.at]);

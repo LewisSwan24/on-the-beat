@@ -119,6 +119,31 @@ test('the relay writes nothing while nothing changes', async () => {
   assert.equal(n.relay.save(), 'written', 'a pick is a change');
 });
 
+test('phones and wristbands that only say they are there do not have the night written again and again', async () => {
+  const n = night();
+  await n.start();
+  const [ana, ben] = [await n.on.phone('restart-pings'), await n.on.phone('restart-pings')];
+  ana.send({ t: 'arm', intent: 'hi' });
+  await ben.until((v) => v.near.length === 1);
+  const kim = await n.on.wristband();
+  await n.on.pairBand(ana, kim);
+  await pause(50);
+  let written = 0;
+  for (let i = 0; i < 30; i += 1) {   // a minute of the show, saved every two seconds
+    n.clock.t += 2000;
+    for (const x of [ana, ben, kim]) x.send({ t: 'ping' });
+    await pause(8);
+    if (n.relay.save() === 'written') written += 1;
+  }
+  assert.ok(written <= 2, 'written ' + written + ' times in a minute');
+  n.clock.t += 40_000;
+  ben.send({ t: 'ping' });
+  await pause(20);
+  n.relay.save();
+  const heard = new Map(n.saved().rooms[0].heard);
+  assert.ok([...heard.values()].every((t) => n.clock.t - t < 3 * 60_000), 'still known to the minute');
+});
+
 test('once everyone has left, the file is gone', async () => {
   const n = night();
   await n.start();
@@ -689,4 +714,27 @@ test('06:00 takes last night\'s venue cards, and the room with nobody in it goes
   n.relay.expire(n.clock.t);
   const shows = await (await fetch('http://127.0.0.1:' + n.relay.port + '/api/shows')).json();
   assert.equal(shows.some((s) => s.id === 'restart-card-six'), false);
+});
+
+test('an ask for help, from the phone or the wrist, and its cancel are written down before anybody is told of them', async () => {
+  // Between two savings a relay may stop with no warning: what somebody was told of help by then has to be there after it.
+  const n = night();   // it writes by its own clock once an hour
+  await n.start();
+  const written = () => (existsSync(n.file) ? n.saved().rooms.flatMap((r) => r.room.reports) : []).map((r) => [r.why, !!r.okAt]);
+  const [ana, kim] = [await n.on.phone('restart-staff'), await n.on.wristband()];
+  await n.on.pairBand(ana, kim);
+  const mine = () => ana.view.reported.at(-1);
+  ana.send({ t: 'report', help: true, why: 'by the stairs' });
+  await ana.until((v) => v.reported.length === 1);
+  assert.deepEqual(written(), [['by the stairs', false]]);
+  ana.send({ t: 'helpOver', at: mine().at });
+  await ana.until(() => mine().okAt);
+  assert.deepEqual(written(), [['by the stairs', true]]);
+  let told = null;
+  kim.ws.on('message', (d) => { const m = JSON.parse(String(d)); if (m.t === 'help') told = { ...m, written: written() }; });
+  kim.send({ t: 'help' });
+  await until(() => told);
+  assert.equal(told.ok, true);
+  assert.deepEqual(told.written, [['by the stairs', true], ['', false]]);
+  await n.stop();
 });

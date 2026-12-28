@@ -1191,6 +1191,7 @@ test('a heard frame is dropped whole: from a band paired to nobody, malformed, t
       assert.deepEqual(await after(), whole, JSON.stringify(bad).slice(0, 80));
     }
     heardOf(vi.band, 6, [[a('p0'), -40]]);
+    for (let i = 0; i < 20 && (await after()).length !== 2; i += 1);   // a busy computer takes longer to hear it
     assert.deepEqual(await after(), ['nb', 'p0'], 'a good one, after all those, is taken');
     clock.t += HEARD_GAP_MS - 1;
     heardOf(vi.band, 6, [[a('p1'), -40]]);

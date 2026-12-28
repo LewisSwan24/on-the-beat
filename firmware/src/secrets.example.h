@@ -10,7 +10,7 @@
 // The always-on relay, or the address `npm run tunnel` prints
 // (https://....trycloudflare.com), or ws://<the laptop's address>:8790 on the
 // same network.
-#define OTB_RELAY "https://on-the-beat.fly.dev"
+#define OTB_RELAY "https://onthebeat.lewisdong.com"
 
 // Optional: the root certificate(s), PEM, that sign the relay's certificate,
 // in place of relay_roots.h's, which cover the always-on relay and a

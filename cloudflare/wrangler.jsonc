@@ -1,0 +1,36 @@
+// ON THE BEAT — the relay on Cloudflare Workers' free plan: one Durable Object holds every room, as the one Fly machine did.
+// How to ship it, and what the free plan allows: docs/running.md. `npm run cf:build` makes files.gen.js first.
+{
+  "name": "on-the-beat",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The address people and wristbands are given. The workers.dev one stays, for trying things.
+  "routes": [{ "pattern": "onthebeat.lewisdong.com", "custom_domain": true }],
+  "workers_dev": true,
+  "preview_urls": false,
+  // No logs are kept. Cloudflare's line for every request has the visitor's address, device and time in it, and would be there
+  // for days after a night that is said to be forgotten at six. That line can be switched off alone, but its documentation
+  // (read 29 Dec 2026) does not say whether the relay's own lines are then kept without them. `wrangler tail` still shows those live.
+  "observability": { "enabled": false },
+  // The relay is written for Node. These four are the parts of Node it asks for that a Worker does not have as it needs them.
+  "alias": {
+    "ws": "./ws.js",
+    "node:http": "./http.js",
+    "node:fs": "./fs.js",
+    "node:fs/promises": "./fs-promises.js"
+  },
+  "define": { "import.meta.url": "\"file:///otb/relay/server.js\"" },
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "Relay" }] },
+  // Holds one thing: the key tonight is stored under, which ends with the night (seal.js). With no id here, the first deploy
+  // makes the namespace on the account.
+  "kv_namespaces": [{ "binding": "NIGHT_KEY" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relay"] }],
+  "vars": {
+    // The night turns over at 06:00 where the venue is.
+    "NIGHT_TZ": "Australia/Brisbane",
+    // Off until an iPhone has read the policy's connect-src: see fly.toml, which says the same.
+    "APP_CSP": "framing-only"
+  }
+  // STAFF_CODES is a secret: npx wrangler secret put STAFF_CODES
+}

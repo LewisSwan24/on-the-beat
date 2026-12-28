@@ -245,6 +245,17 @@ test('a block takes team-ups away both ways, and a forgotten person\'s go with t
   assert.equal(s.dump().teams.length, 0);
 });
 
+test('a team-up both ways is settled on both lists, with nothing left to take back; one way is not', () => {
+  const r = room();
+  for (const p of ['ana', 'ben']) { r.arm(p, 'guess'); answerAll(r, p); }
+  r.team('ana', handleOf(r, 'ana', 'ben'));
+  assert.equal(teamsOf(r, 'ana')[0].met, undefined);
+  assert.equal(teamsOf(r, 'ben')[0].met, undefined, 'and nobody is told that they were asked');
+  r.team('ben', handleOf(r, 'ben', 'ana'));
+  for (const p of ['ana', 'ben']) for (const row of teamsOf(r, p)) assert.equal(row.met, true);
+  assert.ok(teamsOf(r, 'ana').length, 'the row is still there while both look for a team');
+});
+
 test('a restart keeps team-ups for the same quiz, and drops them with a corrected one', () => {
   const r = room();
   for (const p of ['ana', 'ben']) { r.arm(p, 'guess'); answerAll(r, p); }

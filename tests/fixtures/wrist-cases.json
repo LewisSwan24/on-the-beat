@@ -2064,6 +2064,185 @@
         { "at": "10000+HOLD_MS", "face": { "big": "HI :)" } },
         { "at": "11600", "key2": "up" }
       ]
+    },
+    {
+      "name": "GET HELP comes between OFF and UNPAIR where the venue has a team, after COMING and FINISH; COMMIT_MS later it asks",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "help": true, "finish": "27" } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "FINISH" } },
+        { "at": "7000", "press": 2, "face": { "big": "GET HELP", "small": "SIDE: NEXT", "field": "black", "ink": "text2", "light": "LIGHT_AWAKE" } },
+        { "at": "7100+COMMIT_MS", "face": { "big": "GET HELP?", "small": "HOLD SIDE: YES", "field": "black", "ink": "text2", "light": "LIGHT_AWAKE" } },
+        { "at": "11000", "press": 2, "face": { "big": "HI :)" } },
+        { "at": "20000", "show": "HI", "rev": 4 },
+        { "at": "21000", "press": 2 },
+        { "at": "22000", "press": 2 },
+        { "at": "23000", "press": 2 },
+        { "at": "24000", "press": 2 },
+        { "at": "25000", "press": 2, "face": { "big": "OFF" } },
+        { "at": "26000", "press": 2, "face": { "big": "UNPAIR" } }
+      ]
+    },
+    {
+      "name": "GET HELP?: a SIDE hold asks the team with a double, and ASKED is said once the relay says that they have it",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "help": true } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "GET HELP" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "GET HELP?" } },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "sent": [{ "t": "help" }], "sounds": ["double"], "face": { "big": "GET HELP", "small": "SENDING" } },
+        { "at": "11600", "key2": "up", "face": { "big": "GET HELP", "small": "SENDING" } },
+        { "at": "12000", "frame": { "t": "help", "ok": true }, "sounds": ["up"], "face": { "big": "HI :)", "small": "ASKED" } },
+        { "at": "16000", "frame": { "t": "help", "ok": true } }
+      ]
+    },
+    {
+      "name": "an ask for help the relay does not take is NOT SENT; so is one it never answers, after CONFIRM_MS, and the socket is dropped",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "help": true } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "GET HELP" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "GET HELP?" } },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "sent": [{ "t": "help" }], "sounds": ["double"] },
+        { "at": "11600", "key2": "up" },
+        { "at": "12000", "frame": { "t": "help", "ok": false }, "sounds": ["low"], "face": { "field": "orange" } },
+        { "at": "13200", "face": { "big": "HI :)", "small": "NOT SENT" } },
+        { "at": "20000", "press": 2 },
+        { "at": "21000", "press": 2 },
+        { "at": "22000", "press": 2 },
+        { "at": "23000", "press": 2 },
+        { "at": "24000", "press": 2 },
+        { "at": "25000", "press": 2, "face": { "big": "GET HELP" } },
+        { "at": "25100+COMMIT_MS", "face": { "big": "GET HELP?" } },
+        { "at": "30000", "key2": "down", "sounds": ["tick"] },
+        { "at": "30000+HOLD_MS", "sent": [{ "t": "help" }], "sounds": ["double"] },
+        { "at": "31600", "key2": "up" },
+        { "at": "31500+CONFIRM_MS-1", "face": { "big": "GET HELP", "small": "SENDING" } },
+        { "at": "31500+CONFIRM_MS", "sent": ["DROP"], "sounds": ["low"] },
+        { "at": "31500+CONFIRM_MS+1500", "face": { "small": "NOT SENT" } }
+      ]
+    },
+    {
+      "name": "GET HELP? said yes out of reach is NOT SENT at once, never left as asked",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "help": true } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "GET HELP" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "GET HELP?" } },
+        { "at": "9500", "link": "down" },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "sounds": ["low"], "face": { "field": "orange" } },
+        { "at": "11600", "key2": "up" },
+        { "at": "13200", "face": { "small": "NOT SENT" } }
+      ]
+    },
+    {
+      "name": "COMING once said is HERE: it asks HERE?, and a hold says that they are at the spot",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "HI", "rev": 3, "with": { "way": "27", "here": true } },
+        { "at": "1000", "press": 2 },
+        { "at": "2000", "press": 2 },
+        { "at": "3000", "press": 2 },
+        { "at": "4000", "press": 2 },
+        { "at": "5000", "press": 2 },
+        { "at": "6000", "press": 2, "face": { "big": "HERE" } },
+        { "at": "6100+COMMIT_MS", "face": { "big": "HERE?", "small": "HOLD SIDE: YES" } },
+        { "at": "10000", "key2": "down", "sounds": ["tick"] },
+        { "at": "10000+HOLD_MS", "sent": [{ "t": "way", "number": "27", "here": true }], "sounds": ["double"], "face": { "big": "HERE", "small": "SENDING" } },
+        { "at": "11600", "key2": "up" },
+        { "at": "12000", "frame": { "t": "way", "ok": false }, "sounds": ["low"], "face": { "field": "orange" } },
+        { "at": "13200", "face": { "small": "NOT SENT" } }
+      ]
+    },
+    {
+      "name": "FACE pressed again says the venue's time, which the band counts on by itself past midnight, and once more brings the words back",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "OFF", "rev": 3, "with": { "clock": 1439 } },
+        { "at": "1000", "press": 1, "face": { "big": "READY" } },
+        { "at": "2000", "press": 1, "face": { "big": "23:59" } },
+        { "at": "3000", "press": 1, "face": { "big": "READY" } },
+        { "at": "70000", "press": 1, "face": { "big": "READY" } },
+        { "at": "71000", "press": 1, "face": { "big": "00:00" } },
+        { "at": "71100+WAKE_MS", "face": { "light": "LIGHT_OFF" } },
+        { "at": "80000", "press": 1, "face": { "big": "READY" } }
+      ]
+    },
+    {
+      "name": "the time is never said over a meeting number, and a time that is not one is not taken",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "OFF", "rev": 3, "with": { "clock": 1440 } },
+        { "at": "1000", "press": 1 },
+        { "at": "2000", "press": 1, "face": { "big": "READY" } },
+        { "at": "3000", "show": "OFF", "rev": 4, "with": { "clock": "20:45" } },
+        { "at": "4000", "press": 1, "face": { "big": "READY" } },
+        { "at": "5000", "show": "MEET", "rev": 5, "with": { "clock": 1245 }, "sounds": ["jingle"] },
+        { "at": "6000", "press": 1, "face": { "big": "27" } },
+        { "at": "7000", "press": 1, "face": { "big": "27" } },
+        { "at": "8000", "press": 1, "face": { "big": "27" } }
+      ]
+    },
+    {
+      "name": "more time: the face and a choice wait twice as long, until the switch goes back",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "OFF", "rev": 3, "with": { "slow": true } },
+        { "at": "1000", "press": 1, "face": { "big": "READY" } },
+        { "at": "1100+WAKE_MS", "face": { "big": "READY", "light": "LIGHT_AWAKE" } },
+        { "at": "1100+2*WAKE_MS", "face": { "light": "LIGHT_OFF" } },
+        { "at": "20000", "press": 2 },
+        { "at": "21000", "press": 2, "face": { "big": "HI :)" } },
+        { "at": "21100+COMMIT_MS" },
+        { "at": "21100+2*COMMIT_MS", "sent": [{ "t": "set", "intent": "hi", "basis": 3 }] },
+        { "at": "27200", "show": "HI", "rev": 4, "sounds": ["up"], "face": {} },
+        { "at": "27200+RESULT_MS", "face": { "small": "SET" } },
+        { "at": "40000", "show": "OFF", "rev": 5, "with": { "slow": false } },
+        { "at": "50000", "press": 1, "face": { "big": "READY" } },
+        { "at": "50100+WAKE_MS", "face": { "light": "LIGHT_OFF" } },
+        { "at": "60000", "show": "OFF", "rev": 6, "with": { "slow": true } },
+        { "at": "61000", "show": "PAIRING", "rev": 7 },
+        { "at": "62000", "show": "OFF", "rev": 8 },
+        { "at": "70000", "press": 1, "face": { "big": "READY" } },
+        { "at": "70100+WAKE_MS", "face": { "light": "LIGHT_OFF" } }
+      ]
+    },
+    {
+      "name": "calm: a meeting calls with one steady face, and a card does not listen for the beat; unpaired, the next person's band is as usual",
+      "steps": [
+        { "at": "0", "link": "up", "sent": [{ "t": "wristband", "id": "$ID", "key": "$KEY", "v": 2 }] },
+        { "at": "0", "show": "MEET", "rev": 3, "with": { "calm": true }, "sounds": ["jingle"], "face": { "light": "LIGHT_FULL" } },
+        { "at": "BLINK_MS", "face": { "big": "27", "light": "LIGHT_FULL" } },
+        { "at": "3*BLINK_MS", "face": { "big": "27", "light": "LIGHT_FULL" } },
+        { "at": "5000", "show": "HI", "rev": 4, "listening": false },
+        { "at": "6000", "show": "PAIRING", "rev": 5 },
+        { "at": "9000", "show": "HI", "rev": 6, "listening": true },
+        { "at": "12000", "show": "MEET", "rev": 7, "sounds": ["jingle"] },
+        { "at": "12000+BLINK_MS", "face": { "big": "27", "light": "LIGHT_OFF" } }
+      ]
     }
   ]
 }

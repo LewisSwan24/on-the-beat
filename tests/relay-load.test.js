@@ -81,7 +81,8 @@ test('the real meter reads in the right units: a loop held for 200 ms shows as l
     assert.ok(quiet.lagMax < 150, 'a quiet loop reads ' + quiet.lagMax + ' ms late');
     // Node's histogram records the gap between two looks, so the first after a reset only starts its clock: let one land.
     await pause(30);
-    for (const end = performance.now() + 200; performance.now() < end;);   // hold the loop, and burn the core
+    // Hold the loop, and burn the core: by its own time too, since a busy computer may give it none of the 200 ms.
+    for (const end = performance.now() + 200, from = process.cpuUsage(); performance.now() < end || process.cpuUsage(from).user < 60_000;);
     await pause(30);
     const held = meter.sample();
     assert.ok(held.lagMax >= 100 && held.lagMax < 5000, 'a loop held 200 ms reads ' + held.lagMax + ' ms late');
@@ -265,7 +266,8 @@ async function started(env) {
     waiters.push(check);
     check();
   });
-  const listening = await until((l) => /^ON THE BEAT relay on http:\/\/localhost:\d+\/$/.test(l));
+  const listening = await until((l) => /^ON THE BEAT relay on http:\/\/localhost:\d+\/$/.test(l), 20_000)
+    .catch((e) => { child.kill(); throw e; });   // or its file waits for it for ever
   const port = Number(/:(\d+)\/$/.exec(listening)[1]);
   const stop = () => new Promise((resolve) => { child.once('exit', resolve); child.kill(); });
   return { lines, until, port, stop };

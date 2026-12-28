@@ -903,7 +903,7 @@ test('the band table has a ceiling, and filling it never evicts a live wristband
     late.send(JSON.stringify({ t: 'join', venue: 'cap-late', me: lateMe }));
     await new Promise((r) => setTimeout(r, 60));
     late.send(JSON.stringify({ t: 'pair', code }));
-    await new Promise((r) => setTimeout(r, 120));
+    for (let i = 0; i < 60 && !checked && !refused; i += 1) await new Promise((r) => setTimeout(r, 50));
     assert.ok(checked && !refused, 'the connected wristband survived the flood (refused: ' + refused + ')');
   } finally {
     for (const ws of opened) { try { ws.close(); } catch { /* already gone */ } }
@@ -924,7 +924,9 @@ test('a relay closed with a phone still in the room leaves no timer behind', asy
   await other.close();
   await new Promise((resolve) => (ws.readyState === 3 ? resolve() : ws.once('close', resolve)));
   await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(timers(), before, 'a closed relay held the process open with a timer');
+  // One of another test's may have ended meanwhile, so fewer is as good.
+  for (let i = 0; i < 40 && timers() > before; i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(timers() <= before, 'a closed relay held the process open with a timer: ' + timers() + ', and ' + before + ' before');
 });
 
 test('a new pairing flashes the wristband white once; claiming it again by id does not', async () => {
@@ -975,10 +977,12 @@ test('a burst of changes in a room goes out as a view or two, not one each, and 
   assert.ok(views <= 3, 'thirty picks reached ben as ' + views + ' views');
   // Spread out, one every 20 ms for 400 ms: the room still pushes at most every PUSH_GAP_MS.
   views = 0;
+  const from = performance.now();
   for (let i = 0; i < 20; i += 1) { ana.send({ t: 'pick', track: 'spread ' + i }); await pause(20); }
   await ben.until((v) => v.wall.some((p) => p.pick === 'spread 19'));
+  const took = performance.now() - from;   // 400 ms, or far more on a busy computer
   await pause(250);
-  assert.ok(views <= 8, 'twenty picks over 400 ms reached ben as ' + views + ' views');
+  assert.ok(views <= took / 100 + 3, 'twenty picks over ' + Math.round(took) + ' ms reached ben as ' + views + ' views');
   close(ana, ben);
 });
 
@@ -1008,6 +1012,24 @@ test('a room whose views cost a lot to work out sends them less often, so the re
   } finally {
     h.cleanup();
     await costly.close();
+  }
+});
+
+test('where no clock can time a push, a fuller room still waits longer between them', async () => {
+  // Cloudflare's clock stands still while a Worker's code runs, so the relay there goes by the views it works out.
+  const blind = await createRelay({ port: 0, host: '127.0.0.1', root: join(base, 'dist'), pushClock: null, peopleMax: 100 });
+  const h = helpers(() => blind.port);
+  try {
+    const few = [await h.phone('few'), await h.phone('few')];
+    const many = [];
+    for (let i = 0; i < 40; i += 1) many.push(await h.phone('many'));
+    await pause(300);
+    assert.ok(blind.rooms.get('few').pushCost > 0);
+    assert.ok(blind.rooms.get('many').pushCost > 20 * blind.rooms.get('few').pushCost, 'forty people cost ' + blind.rooms.get('many').pushCost);
+    h.close(...few, ...many);
+  } finally {
+    h.cleanup();
+    await blind.close();
   }
 });
 

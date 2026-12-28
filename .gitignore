@@ -9,3 +9,7 @@ CLAUDE.md
 firmware/.pio/
 firmware/src/secrets.h
 __pycache__/
+# What a Cloudflare deploy packs (npm run cf:build), and wrangler's own folder.
+cloudflare/files.gen.js
+cloudflare/*.gen.jsonc
+.wrangler/

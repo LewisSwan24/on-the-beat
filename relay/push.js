@@ -4,14 +4,14 @@
 // subscription names a real push service and real keys (§3), a payload sealed for one device (RFC 8291: aes128gcm,
 // one record), and the request (§4). It knows nothing of rooms or tokens.
 
-import { createCipheriv, createECDH, createPrivateKey, createPublicKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { createHmac, createCipheriv, createECDH, createPrivateKey, createPublicKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
 import { openNight } from './store.js';
 
 const ENDPOINT_MAX = 2000;
 const HOSTS = ['fcm.googleapis.com', 'android.googleapis.com'];
 const SUFFIXES = ['.push.apple.com', '.push.services.mozilla.com', '.notify.windows.com'];
 const B64U = /^[A-Za-z0-9_-]+={0,2}$/;
-export const CONTACT = 'https://on-the-beat.fly.dev';   // the JWT's `sub`: who a push service can reach about us
+export const CONTACT = 'https://onthebeat.lewisdong.com';   // the JWT's `sub`: who a push service can reach about us
 export const SEND_TIMEOUT_MS = 10_000;
 const JWT_LIFE_S = 12 * 3600;          // Apple takes a JWT of at most a day
 const JWT_REUSE_MS = 11 * 3600_000;    // and wants no new one within the hour
@@ -155,5 +155,7 @@ export function createPusher({ keys, now, allowed = isPushService, timeoutMs = S
       return 'failed';
     }
   }
-  return { publicKey: keys.publicKey, jwtFor, send };
+  /** A name only this relay can make for `text`, the same for as long as it keeps its keys. */
+  const nameFor = (text) => createHmac('sha256', keys.jwk.d).update(text).digest('hex').slice(0, 32);
+  return { publicKey: keys.publicKey, nameFor, jwtFor, send };
 }

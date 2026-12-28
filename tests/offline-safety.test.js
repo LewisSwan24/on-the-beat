@@ -43,3 +43,23 @@ test('an action said again under the same name is done once', async () => {
     assert.equal(r.room.reports().length, 2);
   } finally { cleanup(); await relay.close(); }
 });
+
+test('one phone that names thousands of things makes nobody else be heard twice, and only so many are kept', async () => {
+  const relay = await createRelay({ port: 0, host: '127.0.0.1' });
+  const { phone, cleanup } = helpers(() => relay.port);
+  try {
+    const [ana, eve] = [await phone('said-twice'), await phone('said-twice')];
+    const r = [...relay.rooms.values()][0];
+    const report = { t: 'report', handle: null, why: 'loud', once: 'abc1' };
+    ana.send(report);
+    await pause(50);
+    // As many as a phone may send at once.
+    for (let i = 0; i < 30; i += 1) eve.send({ t: 'helpOver', once: 'e' + i, but: Array.from({ length: 50 }, (_, k) => 'n' + i + '-' + k) });
+    await pause(200);
+    const kept = [...r.once.values()].map((x) => x.size);
+    assert.ok(Math.max(...kept) <= 100, kept.join());
+    ana.send(report);
+    await pause(100);
+    assert.equal(r.room.reports().length, 1);
+  } finally { cleanup(); await relay.close(); }
+});

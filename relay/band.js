@@ -214,7 +214,7 @@ export function bandNext({ view, times, clockOf, now, back = null, battery = nul
   const join = (view.me.invisible ? [] : view.joinAsks ?? []).reduce((at, j) => Math.max(at, j.at), 0);
   const news = Math.max(coming, undone, reply, go, notice, off, friend, good, silent, here, wrote, moved, ask, join, back?.at ?? 0, view.paused?.at ?? 0);
   if (news && now - news < NEWS_SHOW_MS) return { news, next: news === coming ? 'HELP IS COMING' : news === view.paused?.at ? 'PAUSED' : news === reply || news === undone ? 'TEAM: SEE PHONE' : news === go ? 'TIME TO GO' : news === good ? 'FRIEND: ALL GOOD' : news === silent ? 'FRIEND: NO ANSWER' : news === here ? "THEY'RE HERE" : news === wrote ? 'THEY WROTE' : news === moved ? 'MOVED: SEE PHONE' : news === ask ? 'NEW PLAN? PHONE' : news === join ? 'JOIN? SEE PHONE' : news === back?.at ? 'HAND ME BACK' : news === friend ? (DUO_LINES[word.word] ?? 'FRIEND: YOU OK?') : news === off ? "THEY CAN'T COME" : view.notice?.loud ? 'VENUE: SEE PHONE' : 'NOTICE: SEE PHONE' };
-  if (asked.length) return { news: 0, next: coming ? 'HELP IS COMING' : 'TEAM TOLD' };   // until the team is done
+  if (asked.length) return { news: 0, next: coming ? 'HELP IS COMING' : view.teamAway ? 'FIND STAFF' : 'TEAM TOLD' };   // until the team is done
   if (view.paused) return { news: 0, next: 'PAUSED' };
   if (go) return { news: 0, next: 'TIME TO GO' };   // for as long as the relay says it
   const later = view.matches.filter((m) => m.meetAt && m.meetAt > now && !m.foundAt && !m.finishedAt).sort((a, b) => a.meetAt - b.meetAt)[0];

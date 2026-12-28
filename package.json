@@ -17,6 +17,10 @@
     "staff-code": "node scripts/staff-code.mjs",
     "preflight": "node scripts/preflight.mjs",
     "image-check": "node scripts/image-check.mjs",
+    "cf:build": "vite build && node cloudflare/build.mjs",
+    "cf:try": "npm run cf:build && node cloudflare/try.mjs",
+    "cf:night": "npm run cf:build && node cloudflare/watched.mjs night.mjs",
+    "cf:deploy": "npm run cf:build && npx --yes wrangler@4 deploy -c cloudflare/wrangler.jsonc",
     "mutate": "node scripts/mutate.mjs"
   },
   "dependencies": {

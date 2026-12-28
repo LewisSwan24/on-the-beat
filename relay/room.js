@@ -58,6 +58,7 @@ export const BANDS = ['in this room', 'near the bar', 'by the stage', 'somewhere
 export const SPOTS = ["by the merch stand — it's the quietest corner", 'at the end of the bar, by the water', 'by the cloakroom'];
 
 const NAME_MAX = 24;
+const EARLY_MAX = 50;          // blocks said of somebody who is not here, kept a person until they are
 const CONTACT_MAX = 60;
 const TRACK_MAX = 60;
 const REPORTS_MAX = 1000;      // the newest kept a venue, handled ones dropped first, for its staff page (relay/server.js reportsTo())
@@ -79,6 +80,9 @@ const TEAM_NOTE_MAX = 140;         // the team's own words on a report
 const HELP_AGAIN_MS = 2 * 60_000;  // an ask for help, or an urgent report, that nobody answered is said to the team again this often
 const HELP_AGAIN_MAX = 3;          // and this many times
 const TEAM_NAME_MAX = 16;          // what somebody on the venue's team goes by on the staff page
+const SLIP_MS = 60_000;          // HANDLED, and REOPEN within this: it was a slip, and whoever was going still is
+const GOING_LONG_MS = 5 * 60_000;   // on the way for this long and not handled: the team's devices are called once more (LONG_MS on the page)
+const GOING_MAX = 8;           // so many of the team are listed as on the way to one ask for help
 const DUO_WORDS = ['ok?', 'good', 'come', 'wait', 'going'];
 const DUO_WORD_MS = 10_000;
 const DUO_AT_MS = 10 * 60_000;
@@ -97,7 +101,7 @@ const MOVE_AFTER_NO_MS = 2 * 60_000;
 const LOOK_MAX = 40;           // how the people you met will know you: a few words
 const MOVE_AHEAD_MS = 8 * 3_600_000;   // a meeting is moved within the night
 const MOVE_GAP_MS = 5000;      // between two asks by the same person
-const REPORTED_KEPT = 5;       // the newest of a person's own reports their phone is told about
+const REPORTED_KEPT = 5;       // the newest of a person's own reports their phone is told about, besides an ask for help still open
 export const FEW = 5;                 // a count under this is never said to staff as a number
 const GO_AHEAD_MS = 12 * 3600_000;    // a time to go is at most this far off (app/lib/goby.js)
 const GO_SAID_MS = 15 * 60_000;       // and is said for this long once it has come
@@ -233,6 +237,7 @@ export function createRoom({
   if (restore) salt = restore.salt;
   const people = new Map();   // id -> person
   const blocks = new Map();   // id -> Set of ids they blocked; outlives leave()
+  const early = new Map();    // id -> the handles they blocked that are nobody's here yet: settled as people come in
   // 'a>b' -> its number: a waved at b (SAY HI). The number is the time it was made, and at least one past
   // the last wave b was sent, so a wristband that kept the number it last called for is called by the next.
   const waves = new Map();
@@ -537,6 +542,7 @@ export function createRoom({
         armed: null, invisible: !!quiet || !!tombs.get(id)?.invisible || benched.has(id), pick: null, clip: null, joinedAt: now(),
         rev: tombs.has(id) ? tombs.get(id).rev + 1 : firstRev(), seq: 0, by: 'relay',
       });
+      for (const [viewer, said] of early) if (viewer !== id && said.has(handleOf(viewer, id)) && said.delete(handleOf(viewer, id))) block(viewer, handleOf(viewer, id));
       // Back in a meeting someone asked to join while they were out: if all of them already said yes, it is done.
       for (const j of joins.values()) if (joinOpen(j) && inGroup(j.group).has(id)) settle(j);
     }
@@ -1638,7 +1644,9 @@ export function createRoom({
       list: 'teams',
       rows: (id, sees, row, b, some) => {
         const mine = b.asked.from.get(id);
-        return doneOf(id) ? some(sees(b.teaming), (p) => mine?.has(p.id)).map((p) => ({ ...row(p), ...(friendOf(p.id) && !doneOf(friendOf(p.id)) ? { two: false } : {}), score: scoreOf(p.id), asked: !!mine?.has(p.id) })) : [];
+        return doneOf(id) ? some(sees(b.teaming), (p) => mine?.has(p.id)).map((p) => ({ ...row(p), ...(friendOf(p.id) && !doneOf(friendOf(p.id)) ? { two: false } : {}), score: scoreOf(p.id), asked: !!mine?.has(p.id),
+          // As a wave: asked both ways and met by it, there is nothing left to take back.
+          ...(mine?.has(p.id) && b.asked.to.get(id)?.has(p.id) && matches.has(pairKey(id, p.id)) ? { met: true } : {}) })) : [];
       },
     },
   };
@@ -1655,11 +1663,11 @@ export function createRoom({
 
   const wave = (viewer, h, quietly = false) => yes('hi', viewer, h, quietly === true);
 
-  /** A wave, or an ask to team up, taken back before it was returned. Once it is a match, it is one. */
+  /** A wave, or an ask to team up, taken back before it was returned. Once both said it and it is a match, it is one; two who matched on another card can still take back what they said on this. */
   function takeBack(viewer, h, card) {
     const yeses = { hi: waves, guess: teams }[card];
     const t = resolve(viewer, h);
-    if (!yeses || !t || matches.has(pairKey(viewer, t)) || !yeses.has(viewer + '>' + t)) return false;
+    if (!yeses || !t || !yeses.has(viewer + '>' + t) || (matches.has(pairKey(viewer, t)) && yeses.has(t + '>' + viewer))) return false;
     // A quiet one taken back was never seen, so it leaves no number behind.
     if (card === 'hi' && !quietWaves.delete(viewer + '>' + t)) taken.set(viewer + '>' + t, waves.get(viewer + '>' + t));
     yeses.delete(viewer + '>' + t);
@@ -1699,7 +1707,13 @@ export function createRoom({
   /** Instant, silent, and permanent for tonight. Also ends any match between them. */
   function block(viewer, h) {
     const t = resolveTonight(viewer, h) ?? matchOther(viewer, h);
-    if (!t) return false;
+    if (!t) {
+      // Nobody here goes by that handle, or not yet: after a night that was lost their phone may be the slower one back.
+      if (typeof h !== 'string' || h.length > 16) return false;
+      if (!early.has(viewer)) early.set(viewer, new Set());
+      if (early.get(viewer).size < EARLY_MAX) early.get(viewer).add(h);
+      return false;
+    }
     if (blocks.get(viewer)?.has(t)) return true;   // said again by a phone opened anew: done once, and what it left stays as it is
     if (!blocks.has(viewer)) blocks.set(viewer, new Set());
     blocks.get(viewer).add(t);
@@ -1734,6 +1748,7 @@ export function createRoom({
 
   /** A block taken back by the one who made it: only theirs, so a block the other way still stands. What it ended stays ended. */
   function unblock(viewer, h) {
+    early.get(viewer)?.delete(h);
     const mine = blocks.get(viewer);
     if (!mine) return false;
     const e = matchOther(viewer, h) ?? endedOther(viewer, h);
@@ -1749,7 +1764,7 @@ export function createRoom({
    * reporter's own words — a string, or none. `help` asks the team to come: one at a time, and asking again while the
    * first is open only changes its words.
    */
-  function report(viewer, h, why = '', { help = false, kind = null, quote = false, low = false } = {}) {
+  function report(viewer, h, why = '', { help = false, kind = null, quote = false, low = false, name = null } = {}) {
     if (!people.has(viewer)) return false;
     const t = h ? (resolveTonight(viewer, h) ?? matchOther(viewer, h) ?? endedOther(viewer, h)) : null;
     if (h && !t) return false;
@@ -1760,8 +1775,7 @@ export function createRoom({
       open.kind = kindOf(kind) ?? open.kind ?? null;
       open.fromBand = people.get(viewer).band;
       open.low = !!low;
-      open.since ??= open.at;   // new words are not a new wait
-      open.at = now();
+      askedAgain(viewer, name);
       // The team hears of what changed as of a new ask, though not for every letter somebody goes on correcting.
       if (was === JSON.stringify([open.why, open.kind ?? null, open.low]) || (open.words ?? 0) >= WORDS_MAX) return true;
       if (now() - (open.wordsAt ?? -Infinity) < WORDS_GAP_MS) { open.wordsDue = true; return true; }   // helpWaiting() says it, once the gap is over
@@ -1778,11 +1792,12 @@ export function createRoom({
       id: 'r' + nextReport++, at: now(), from: viewer, about: t,
       aboutBand: t ? (people.get(t)?.band ?? null) : null, fromBand: people.get(viewer).band,
       why: typeof why === 'string' ? clip(why, WHY_MAX) : '', handledAt: 0, kind: kindOf(kind),
+      ...(help && name ? { name } : {}),
     });
-    // Full: a report the team has handled goes first, the oldest of those, and only then the oldest of the rest.
+    // Full: a report the team has handled goes first, the oldest of those, then the oldest of the rest, and an ask for help last.
     while (reports.length > REPORTS_MAX) {
-      const handled = reports.findIndex((x) => x.handledAt);
-      reports.splice(handled === -1 ? 0 : handled, 1);
+      const over = [(x) => x.handledAt, (x) => !x.help].map((f) => reports.findIndex(f)).find((i) => i >= 0) ?? 0;
+      reports.splice(over, 1);
     }
     return true;
   }
@@ -1800,8 +1815,10 @@ export function createRoom({
     for (const r of reports) if (r.about) by.set(r.about, (by.get(r.about) ?? new Set()).add(r.from));
     return reports.filter((r) => !r.handledAt && !r.takenBy && (r.help || REPORT_KINDS[r.kind]?.urgent || (by.get(r.about)?.size > 1 && !benched.has(r.about))));
   }
-  const urgentWaits = () => pressing().some((r) => !r.comingAt);   // somebody is on the way to that one already
+  const urgentWaits = () => pressing().some((r) => !r.comingAt || r.unsure === r.comingAt);   // somebody is on the way to that one already
 
+  /** Whether anybody's ask for help is open. */
+  const openHelps = () => reports.some((r) => r.help && !r.handledAt);
   /** A person's ask for help that the team has not dealt with, or null. */
   const openHelp = (id) => reports.find((r) => r.help && r.from === id && !r.handledAt) ?? null;
 
@@ -1819,8 +1836,15 @@ export function createRoom({
       r.wordsAt = now();
       again = true;
     }
+    // Somebody said that they were on the way, and it is still open: did they get there? Asked once.
+    for (const r of reports) {
+      if (!r.help || r.handledAt || !r.comingAt || r.unsure === r.comingAt || now() - r.comingAt < GOING_LONG_MS) continue;
+      r.unsure = r.comingAt;
+      r.again = (r.again ?? 0) + 1;
+      again = true;
+    }
     for (const r of pressing()) {
-      if (r.comingAt || (r.reply && !(r.offAt > r.reply.at)) || (r.again ?? 0) >= HELP_AGAIN_MAX) continue;
+      if (r.comingAt || (r.reply && !(Math.max(r.offAt || 0, r.newAt || 0) > r.reply.at)) || (r.again ?? 0) >= HELP_AGAIN_MAX) continue;
       if (now() - (r.againAt ?? r.since ?? r.at) < HELP_AGAIN_MS) continue;
       r.again = (r.again ?? 0) + 1;
       r.againAt = now();
@@ -1881,20 +1905,42 @@ export function createRoom({
     return true;
   }
 
-  /** I'M OK NOW: the one who asked closes it themselves, and the team sees that they did. */
-  function helpOver(viewer) {
+  /**
+   * Asked for once more while the ask is open: the same ask, and not a new wait. `name` is the one the phone sent it under
+   * (`once`, relay/server.js), and none from the wrist. A cancel said before this, and here only now, is not for it.
+   */
+  function askedAgain(viewer, name = null) {
     const r = openHelp(viewer);
     if (!r) return false;
+    r.since ??= r.at;
+    r.at = Math.max(now(), r.at + 1);
+    r.name = name;
+    return true;
+  }
+
+  /**
+   * I'M OK NOW: the one who asked closes it themselves, and the team sees that they did. It may have waited long for a signal,
+   * so it says which ask it is for: `at` as the phone last saw it, or `but`, the names of those it sent. One asked for since,
+   * from the wrist for example, stays open. With neither it is a page from before this, and closes what is open. `again`: said
+   * once more by a page that was loaded again, so it does not close one that the team has opened again.
+   */
+  function helpOver(viewer, { at, but, again } = {}) {
+    const r = openHelp(viewer);
+    if (!r) return false;
+    if ((at !== undefined || but !== undefined) && at !== r.at && !(r.name && Array.isArray(but) && but.includes(r.name))) return false;
+    if (again === true && r.reopened) return false;
     r.handledAt = now();
     r.okAt = now();
     return true;
   }
 
   /** Somebody on the team takes a report on, by the name they go by there, or lets it go with none. For staff only. */
-  function takeOn(reportId, by) {
+  function takeOn(reportId, by, was) {
     const r = reports.find((x) => x.id === reportId);
     const name = clip(plain(by), TEAM_NAME_MAX);
     if (!r || (r.takenBy || '') === name) return false;
+    // `was`: who had it on the page that was tapped. Two who tap in the same second would each think that it is theirs.
+    if (typeof was === 'string' && was !== (r.takenBy || '')) return false;
     r.takenBy = name;
     if (name) answered(r);
     return true;
@@ -1904,9 +1950,25 @@ export function createRoom({
   const answered = (r) => { if (r.help && !r.okAt) r.answeredAt ??= now(); };
 
   /** Staff say someone is on the way to an ask for help, or take that back. The one who asked is told. */
-  function markComing(reportId, on) {
+  /**
+   * Each of the team says it for themselves: `who` is their page's own name for itself, `by` theirs on the team. Whoever asked
+   * is told that somebody is coming while anybody is. `all`: nobody is going, said for everyone. A page from before this gives
+   * no `who`, and takes back the lot.
+   */
+  function markComing(reportId, on, { who, by = '', all = false } = {}) {
     const r = reports.find((x) => x.id === reportId && x.help);
     if (!r || r.handledAt) return false;
+    const me = typeof who === 'string' ? who.slice(0, 16) : '', was = r.going ?? [];
+    if (on) {
+      const name = clip(plain(by), TEAM_NAME_MAX), mine = was.find((g) => g.who === me);
+      if (mine) mine.by = name || mine.by;   // said again, now with a name to it
+      else r.going = [...was, { who: me, by: name, at: now() }].slice(-GOING_MAX);
+    } else {
+      const left = all || !me ? [] : was.filter((g) => g.who !== me);
+      if (me && !all && left.length === was.length) return false;   // not theirs to take back
+      r.going = left;
+      if (left.length) return true;
+    }
     // Taken back: the one who asked is told, and the ask waits for an answer again as if nobody had seen it.
     if (!on && r.comingAt) Object.assign(r, { offAt: now(), again: 0, againAt: now() });
     r.comingAt = on ? (r.comingAt || now()) : 0;
@@ -1999,7 +2061,7 @@ export function createRoom({
       ...(r.about && benched.has(r.about) ? { benched: true } : {}),
       ...(r.note ? { note: r.note } : {}), ...(r.wipedAt ? { wipedAt: r.wipedAt } : {}), ...(r.again ? { again: r.again } : {}),
       // An ask for help says where the one asking is now, since somebody is walking to them: their area, never more.
-      ...(r.help ? { help: true, ...(r.low ? { low: true } : {}), comingAt: r.comingAt || 0, okAt: r.okAt || 0, ...(r.words ? { words: r.words, wordsAt: r.wordsAt } : {}), fromNow: people.get(r.from)?.band ?? 'left', ...(!people.has(r.from) && r.lastBand ? { fromLast: r.lastBand } : {}) } : {}),
+      ...(r.help ? { help: true, ...(r.low ? { low: true } : {}), comingAt: r.comingAt || 0, going: (r.going ?? []).map((g) => ({ ...g })), okAt: r.okAt || 0, ...(r.words ? { words: r.words, wordsAt: r.wordsAt } : {}), fromNow: people.get(r.from)?.band ?? 'left', ...(!people.has(r.from) && r.lastBand ? { fromLast: r.lastBand } : {}) } : {}),
       ...(r.reply ? { reply: { ...r.reply } } : {}), ...(r.more ? { more: r.more.map((x) => ({ ...x })) } : {}), ...(r.wrote ? { wrote: r.wrote.map((x) => ({ ...x })) } : {}),
     })).reverse();
   }
@@ -2009,7 +2071,11 @@ export function createRoom({
     const r = reports.find((x) => x.id === reportId);
     if (!r) return false;
     // Opened again, it waits for an answer from now, and neither an old ON THE WAY taken back nor an I'M OK is still said of it.
-    if (!on && r.handledAt) Object.assign(r, { okAt: 0, offAt: 0, again: 0, againAt: now() });
+    if (!on && r.handledAt) {
+      // Whoever went the first time is not on the way now, unless HANDLED was only a slip of the finger.
+      if (now() - r.handledAt > SLIP_MS) Object.assign(r, { takenBy: '', going: [], newAt: now() }, r.help ? { comingAt: 0 } : {});
+      Object.assign(r, { okAt: 0, offAt: 0, again: 0, againAt: now(), reopened: true });
+    }
     r.handledAt = on ? (r.handledAt || now()) : 0;
     if (on) answered(r);
     return true;
@@ -2620,8 +2686,8 @@ export function createRoom({
       counts,
       calledToo: opener ? sees(b.picked).filter((p) => trackKey(p.pick) === trackKey(opener.track)).length : 0,
       // What became of this person's own reports: whether the team is on the way, or has dealt with it. Nobody else's.
-      reported: reports.filter((r) => r.from === id).slice(-REPORTED_KEPT)
-        .map((r) => ({ id: r.id, at: r.at, since: r.since ?? r.at, help: !!r.help, ...(r.low ? { low: true } : {}), comingAt: r.comingAt || 0, handledAt: r.handledAt, okAt: r.okAt || 0, ...(r.offAt && !r.comingAt && !r.handledAt ? { offAt: r.offAt } : {}),
+      reported: reports.filter((r) => r.from === id).filter((r, i, mine) => i >= mine.length - REPORTED_KEPT || (r.help && !mine.slice(i + 1).some((x) => x.help)))
+        .map((r) => ({ id: r.id, at: r.at, since: r.since ?? r.at, help: !!r.help, ...(r.name ? { name: r.name } : {}), ...(r.low ? { low: true } : {}), comingAt: r.comingAt || 0, handledAt: r.handledAt, okAt: r.okAt || 0, ...(r.offAt && !r.comingAt && !r.handledAt ? { offAt: r.offAt } : {}),
           ...(r.why ? { why: r.why } : {}), ...(r.kind ? { kind: r.kind } : {}), ...(r.about ? { person: true } : {}), ...(r.takenBy ? { taken: true } : {}),
           ...(r.more ? { more: r.more.map((x) => ({ ...x })) } : {}), ...(r.wrote ? { quoted: true } : {}), ...(!r.help && (r.more?.length ?? 0) < MORE_MAX ? { canAdd: true } : {}),
           ...(r.reply ? { reply: { ...r.reply } } : {}) })),
@@ -2811,7 +2877,7 @@ export function createRoom({
     teamBoard: () => teamLines.map((x) => ({ ...x })),
     logAdd, teamLog: () => teamLog.map((x) => ({ ...x })),
     boardAdd, boardDrop,
-    helpOver, helpWaiting, noteOn, replyTo, reportMore, onWay, there, callOff, markersOut, markComing, takeOn, bench, pulse,
+    helpOver, askedAgain, helpWaiting, openHelps, noteOn, replyTo, reportMore, onWay, there, callOff, markersOut, markComing, takeOn, bench, pulse,
     isBenched: (id) => benched.has(id),
     hasHelp: (id) => !!openHelp(id),
     /** Is this card closed here tonight: by staff, or LET'S GUESS for want of a quiz. */

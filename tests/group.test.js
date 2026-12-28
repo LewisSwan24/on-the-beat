@@ -438,6 +438,20 @@ test('a newcomer who turns the card off, or to another, ends their ask: nobody i
   }
 });
 
+test('two who met over a song can still take back a wave the other never answered', () => {
+  const { room, handleOf, wave } = night();
+  for (const who of ['ana', 'ben']) { room.arm(who, 'song'); room.pick(who, 'Lush Life'); }
+  room.like('ana', handleOf('ana', 'ben', 'wall'));
+  room.like('ben', handleOf('ben', 'ana', 'wall'));
+  assert.equal(room.viewFor('ana').matches.length, 1, 'met over the song');
+  for (const who of ['ana', 'ben']) room.arm(who, 'hi');
+  wave('ana', 'ben');
+  assert.equal(room.wavesAt('ben').length, 1);
+  assert.equal(room.takeBack('ana', handleOf('ana', 'ben'), 'hi'), true);
+  assert.equal(room.wavesAt('ben').length, 0);
+  assert.equal(room.viewFor('ana').matches.length, 1, 'and the meeting stands');
+});
+
 test('a wave is settled on the list only once it made a meeting: until then either of the two can take it back', () => {
   const { room, handleOf, both, wave } = night();
   const row = (a, b) => room.viewFor(a).near.find((p) => p.handle === handleOf(a, b));
