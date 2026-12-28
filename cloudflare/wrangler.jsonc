@@ -22,9 +22,9 @@
   },
   "define": { "import.meta.url": "\"file:///otb/relay/server.js\"" },
   "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "Relay" }] },
-  // Holds one thing: the key tonight is stored under, which ends with the night (seal.js). With no id here, the first deploy
-  // makes the namespace on the account.
-  "kv_namespaces": [{ "binding": "NIGHT_KEY" }],
+  // Holds one thing: the key tonight is stored under, which ends with the night (seal.js). The id names this account's own; take
+  // it out to deploy to another account, and the first deploy makes one there.
+  "kv_namespaces": [{ "binding": "NIGHT_KEY", "id": "6d05e4f2f1d04a4e8e1173af71926829" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relay"] }],
   "vars": {
     // The night turns over at 06:00 where the venue is.
