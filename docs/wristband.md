@@ -230,7 +230,8 @@ that was taken.
 - **Asking for help.** Where the venue has a staff page, SIDE steps to
   `GET HELP` after OFF (and FINISH). It asks `GET HELP?`, and only a SIDE
   hold says yes. The band shows `ASKED`, then `TEAM TOLD` or `HELP IS COMING`
-  when it is woken, and `TEAM: SEE PHONE` when the team has written back.
+  when it is woken, `FIND STAFF` when no staff page is open and no staff device
+  can be notified, and `TEAM: SEE PHONE` when the team has written back.
   Somebody who chose *Keep every ask for help off my screens* in Settings
   sees `ASKED` for that moment and none of the later lines.
 - **Other lines it can say under a card.** `NOTICE: SEE PHONE`, `FRIEND: YOU
@@ -340,7 +341,7 @@ pio run -e m5sticks3 -t upload    # the same, for a StickS3
 ```
 
 Tell it the venue's Wi-Fi from a phone ("Its Wi-Fi, from a phone", below), or the Wi-Fi and the relay at the console (`relay` takes
-`https://on-the-beat.fly.dev`, or the address `npm run tunnel` prints), or
+`https://onthebeat.lewisdong.com`, or the address `npm run tunnel` prints), or
 copy `src/secrets.example.h` to `src/secrets.h`, which git ignores, to build
 them in. What is typed is kept across restarts, which matters: a quick
 tunnel's address changes every run. A `https` relay's certificate is checked

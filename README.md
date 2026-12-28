@@ -2,7 +2,7 @@
 
 <picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/hero-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/hero-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/hero-dark.webp"><img src=".github/images/hero-light.webp" width="880" alt="On The Beat. Get talking to a stranger at a live gig, then get out of the way. A phone app for one night at one venue, with a wristband if you want one, made for DECO3500 at the University of Queensland. Two phone screens: the SAY HI card waiting to be armed, and the blue screen that means hello, with one other person saying hi nearby."></picture>
 
-<a href="https://on-the-beat.fly.dev"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-app-dark.webp"><img src=".github/images/btn-app-light.webp" height="44" alt="Open the app"></picture></a> <a href="https://github.com/LewisSwan24/on-the-beat/wiki"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-wiki-dark.webp"><img src=".github/images/btn-wiki-light.webp" height="44" alt="Read the wiki"></picture></a> <a href="README.zh-CN.md"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-lang-dark.webp"><img src=".github/images/btn-lang-light.webp" height="44" alt="中文"></picture></a>
+<a href="https://onthebeat.lewisdong.com"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-app-dark.webp"><img src=".github/images/btn-app-light.webp" height="44" alt="Open the app"></picture></a> <a href="https://github.com/LewisSwan24/on-the-beat/wiki"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-wiki-dark.webp"><img src=".github/images/btn-wiki-light.webp" height="44" alt="Read the wiki"></picture></a> <a href="README.zh-CN.md"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-lang-dark.webp"><img src=".github/images/btn-lang-light.webp" height="44" alt="中文"></picture></a>
 
 https://github.com/user-attachments/assets/4881ab35-b553-4f08-b1fe-21d7e0aba578
 
@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/285e91b7-d538-46fe-ac64-047810623006
 
 ## Try it
 
-Open https://on-the-beat.fly.dev on two phones. No account or password is needed. The relay runs all the time on one Fly.io machine in Sydney, and the night ends at 06:00 venue time.
+Open https://onthebeat.lewisdong.com on two phones. No account or password is needed. The relay runs on Cloudflare and starts when somebody opens it, and the night ends at 06:00 venue time.
 
 ## The wristband
 
@@ -61,7 +61,7 @@ Phones need https, because the camera, the screen wake lock and the offline shel
 | Read | For |
 |---|---|
 | [docs/how-it-works.md](docs/how-it-works.md) | The four promises and where each is kept, and how the relay and the app are built |
-| [docs/running.md](docs/running.md) | Every command, CI, deploying to Fly and the passcodes |
+| [docs/running.md](docs/running.md) | Every command, CI, deploying and the passcodes |
 | [docs/staff-page.md](docs/staff-page.md) | The staff page, signing in and notifications |
 | [docs/wristband.md](docs/wristband.md) | The wristband's firmware: pairing, waves, meeting, markers and power |
 | [docs/wristband-guide.md](docs/wristband-guide.md) | The wristband step by step: turning it on, Wi-Fi, pairing, every button, trouble |

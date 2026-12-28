@@ -2,8 +2,9 @@
 
 One page for the night itself: what to carry, what to set before doors, how to
 read the room while it runs, and what to do when something misbehaves. It
-assumes the relay at **https://on-the-beat.fly.dev** (one Fly machine in
-Sydney, one volume carrying the night) and wristbands flashed from this
+assumes the relay at **https://onthebeat.lewisdong.com** (on Cloudflare: one
+Worker and one Durable Object, whose own storage carries the night) and
+wristbands flashed from this
 repository's `firmware/`. The product's own manual is the README and the rest of docs/; this is the
 short version for a dark room and a long night. The first night with people is
 a rehearsal, and `docs/rehearsal-night.md` is its run-sheet.
@@ -30,23 +31,31 @@ a rehearsal, and `docs/rehearsal-night.md` is its run-sheet.
      reads the shows, joins and leaves a throwaway venue, checks that a page
      from another site is turned away from the socket, and reads the
      certificate the way a band does. A note is not a failure; a fail names
-     its check. With no laptop to hand, open `https://on-the-beat.fly.dev/`
+     its check. With no laptop to hand, open `https://onthebeat.lewisdong.com/`
      and `/staff` by hand.
-   - `flyctl machine list -a on-the-beat` shows exactly one machine,
-     started. (flyctl may not be on PATH; on this laptop it lives under
-     `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Fly-io.flyctl_*`.)
-   - A band on USB says `relay https://on-the-beat.fly.dev (on it)` in its
+   - `npx wrangler@4 deployments list -c cloudflare/wrangler.jsonc` ends with
+     the version you meant to run, and nothing newer. **Write its Version ID down**:
+     it is the one a rollback has to name. (Once per laptop: `npx wrangler@4 login`,
+     in your own terminal.)
+   - A band on USB says `relay https://onthebeat.lewisdong.com (on it)` in its
      console `show`. If it says anything else, the Wi-Fi or the relay is the
      problem, and the console says which.
-   - `flyctl logs -a on-the-beat --no-tail` holds the relay's `load: node …`
-     line from its last start: the heap limit and the memory it has. Not a
-     pass or a fail, a number to know (*Reading the relay's own load*).
+   - The day's use has room left: dashboard, *Workers & Pages*, `on-the-beat`,
+     *Metrics*, and the Durable Object's own. The free plan's day starts at
+     10:00 in Brisbane, so a test in the afternoon spends the evening's share
+     (*What the free plan allows in a day*).
 2. **Staff page**: the venue's passcode line must already be in the relay's
-   `STAFF_CODES` secret and deployed. `npm run staff-code` makes the line, and
-   `flyctl secrets import --stage` + `flyctl deploy --ha=false --remote-only`
-   sets it, between nights and never during one. A venue with no entry has no
+   `STAFF_CODES` secret. `npm run staff-code` makes the line and
+   `npx wrangler@4 secret put STAFF_CODES -c cloudflare/wrangler.jsonc` sets it
+   (docs/staff-page.md). That command ships a new version by itself, which
+   restarts the relay, so do it between nights and never during one. A venue
+   with no entry has no
    staff page. Each team member signs in at `/staff` and taps **NOTIFY THIS
-   DEVICE** (on an iPhone: add to Home Screen first).
+   DEVICE** (on an iPhone: add to Home Screen first). The page then opens with a list of its
+   own, *Before doors*, and each line has a **GO**: the alert tried on every device, the
+   show's five times (a show without them runs nothing by the clock), the *Good to know*
+   lines, a step-free spot. Work through it. The night's settings may be put in at any time
+   after 06:00 that day.
 3. **Every band joins the venue's Wi-Fi** (console `ssid`/`pass`, or from a
    phone: a SIDE hold on its NO WI-FI face, docs/wristband.md "Its Wi-Fi, from a
    phone"; kept across restarts) and shows `(on it)`. A save from a phone drops
@@ -75,23 +84,22 @@ a rehearsal, and `docs/rehearsal-night.md` is its run-sheet.
    name when it starts; with nobody to name it, close it. SAY HI suits every
    room. At least one card stays open; the page will not close the last.
    What closing does is under *During the night: closing a card*.
-5. **No deploys after this point.** A deploy restarts the one machine
-   (~5-60 s of downtime). It carries the night on, but nothing should ship
-   mid-show: hold every `flyctl deploy` and `machine restart` until the room
-   is empty or the operator says the show is over.
+5. **No deploys after this point.** `npm run cf:deploy`, `wrangler secret put`,
+   `wrangler secret delete` and `wrangler rollback` each put another version
+   live at once, and the relay restarts on it. The night is carried on, but
+   nothing should ship mid-show: hold all four until the room is empty or the
+   operator says the show is over.
 
 ## Changing tonight's shows
 
 The shows (doors and set times, quiet corners to meet at, the set list) are
-`relay/shows.json`, and they ship inside the image. To change them without a
-deploy, put a file of the same shape at `/data/shows.json` on the volume:
-fly.toml points the relay's `SHOWS` at it. The relay reads the shows only as it
-starts, so a change is a restart, and a *Before doors* job like any other
-(step 5 above): never mid-show.
+`relay/shows.json`, and they are packed with the relay when it ships. So a
+change is a deploy, and a *Before doors* job like any other (step 5 above):
+never mid-show. What only tonight needs (moved times, closed cards, a spot shut,
+the *Good to know* lines, a quiz where the show has none) staff change on their
+page, with no deploy.
 
-1. On the laptop, edit a copy of `relay/shows.json` (or fetch the one on the
-   volume: `flyctl ssh sftp get /data/shows.json -a on-the-beat`, which will
-   not overwrite a local file of the same name). It is a JSON list, one entry
+1. On the laptop, edit `relay/shows.json`. It is a JSON list, one entry
    per show, and each needs an `id`: the venue's room, lower case with single
    spaces, as in `suncorp-stadium-bruno-mars`. The rest is optional, but what is
    there must be the right kind: `act`, `venue`, `doors`, `support`, `break`,
@@ -134,53 +142,48 @@ starts, so a change is a restart, and a *Before doors* job like any other
    "easy": ["by the cloakroom"], "seated": true
    ```
 
-   A quiz that breaks any of that is dropped with a `shows: the quiz of …`
-   line in the log, and its show stands without one, which closes LET'S
+   A quiz that breaks any of that is dropped, and its show stands without one, which closes LET'S
    GUESS! there. Change a quiz before doors: a restart with a corrected quiz
    starts everyone's answers and team-ups again.
-   Then check it: `npm run shows -- shows.json` reads it as the relay will,
+   Then check it: `npm run shows` reads it as the relay will,
    says what would be dropped, and points at likely slips such as a headline
-   before the doors.
-2. Upload it beside the old one, then move it into place. flyctl's `put` will
-   not overwrite a file that is already there, so a straight `put` works only
-   the first time; the move works every time and leaves no gap:
-   `flyctl ssh sftp put shows.json /data/shows.json.new -a on-the-beat`, then
-   `flyctl ssh console -a on-the-beat -C "mv /data/shows.json.new /data/shows.json"`.
-   (If `put` says `shows.json.new` is already there, an earlier try left it:
-   `-C "rm /data/shows.json.new"`, then put again.)
-3. `flyctl machine restart -a on-the-beat`. The night carries on through it
-   (see *If the relay must restart mid-show*).
-4. Check, every time: `https://on-the-beat.fly.dev/api/shows` lists the shows
-   you meant, and `flyctl logs -a on-the-beat --no-tail` has
-   `shows: N from /data/shows.json`.
+   before the doors. Do not skip it: a show that is dropped is simply missing
+   from the list later.
+2. `npm run cf:try` starts the packed relay in Cloudflare's own runtime on this
+   laptop (about a minute) and ends with `READY`.
+3. `npm run cf:deploy`. The night carries on through it (see *If the relay must
+   restart mid-show*).
+4. Check, every time: `https://onthebeat.lewisdong.com/api/shows` lists the shows
+   you meant. Then commit the file, or the next deploy from another laptop puts
+   the old list back.
 
-A bad file never leaves the relay with no shows. A file that is missing,
-unreadable, not JSON, not a list, or without one usable show leaves the list
-that ships with the relay, and the log says which, by file name: `shows: no
-file at /data/shows.json, using the 2 that ship with the relay`. One bad entry
-among good ones is dropped and named while the rest stand: `shows: entry 2 of
-/data/shows.json dropped: the id "Suncorp" should read "suncorp"`, or
-`shows: entry 3 of /data/shows.json dropped: "doors" must be text` for a time
-written as a number (`1900`) and not as text (`"19:00"`). So when
-`/api/shows` still shows the old list, read the log before anything else. To go
-back to the shipped list, remove the file (`-C "rm /data/shows.json"`) and
-restart.
+To go back: `npx wrangler@4 rollback <Version ID> -c cloudflare/wrangler.jsonc` puts that
+version live again, shows and all, and asks first. Give the id you wrote down before doors, or
+find it with `npx wrangler@4 deployments list -c cloudflare/wrangler.jsonc`. Without an id it goes back
+one step only, and every deploy and every `secret put` since is a step. The code in this
+checkout stays as it is, so the next deploy ships the same fault again until it is
+taken out here. Do it between
+nights: a version from before nights were sealed starts tonight empty.
 
-Two things to know. A show taken out of the list does not close its room: a
-venue nobody listed still gets one, named as typed, with the relay's own quiet
-corners. And `npm run staff-code` checks the venue against the repository's
-`relay/shows.json` only, so for a venue that exists only in `/data/shows.json`
-it prints its `is not in relay/shows.json` note even though the relay does list
-it; the note is harmless.
+A show taken out of the list does not close its room: a venue nobody listed
+still gets one, named as typed, with the relay's own quiet corners.
+
+On a machine of your own, with the `Dockerfile`, the shows can change without a
+new image: *Hosting it yourself* in docs/running.md.
 
 ## How many people fit
 
-The relay is one Node process on one small machine, and its cost grows with
+Every room lives in one relay, and its cost grows with
 the square of a venue's population: every push works out each person's own
-view of everyone. Measured with `node scripts/load.mjs`: simulated phones
+view of everyone. **No figure in this section was measured on Cloudflare.** They
+come from a laptop, and from a Linux cgroup set up to be like the Fly.io machine
+the relay ran on until 26 Dec 2026; the plan for a night on Cloudflare is under
+*So*, at the end.
+
+Measured with `node scripts/load.mjs`: simulated phones
 and paired bands speaking the real protocols (join, arm, pick, wave every
 6-14 s, like, keep, ping; a band's heard report every 5 s), run locally,
-never against Fly. A *keen* room is everyone waving every 6-14 s, a *calm*
+never against the live relay. A *keen* room is everyone waving every 6-14 s, a *calm*
 one every minute or two. **cpu** is a share of one core, averaged over the
 measured minute once everyone was on, and **lag** the event loop's p99
 lateness in the worst of its windows, the figure nearest to what a person
@@ -274,6 +277,8 @@ bigger, not another look during the show. `ALL_CLIPS_MAX` in `relay/server.js`.
 
 ### The Fly machine's CPU is a quota
 
+This is about Fly.io, for whoever hosts the relay there. Cloudflare has no such balance.
+
 A `shared-cpu-1x` machine is not a core. Fly's documentation (docs.fly.io,
 *CPU performance*, read 1 Oct 2026) gives it a baseline of 6.25% of one (5
 ms of every 80) and lets it run above that while a *burst balance* lasts: 5
@@ -315,16 +320,53 @@ at once.
 
 ### So
 
-Plan the door around about 100 people a venue on the Fly machine. At that
-size nobody was dropped on any measure here, and a keen 100 stays quick until
-the burst balance is gone (about an hour on the figures above), then runs
-about a second late for as long as the room stays that keen. A calm 100 or a
-keen 50 does not run out in a night. The answer for a bigger or keener room is
-a machine with a performance CPU for that night (`[[vm]]` in `fly.toml`; a
-cost and a deploy, so a decision first) or a second venue id on a second
-relay, which nothing automates yet (docs/not-done.md). Fly's page
-gives a new machine 5 s of balance and says nothing of what a restart does to
-it, so leave a couple of hours between a deploy and doors until that is known.
+Plan the door around about 100 people a venue. At that size nobody was dropped
+on any measure here, and one push to 100 phones took a laptop 29 ms (27 Dec
+2026). What is known and not known about the same room on Cloudflare:
+
+- **Requests are the wall that can be worked out**, and 100 phones fit
+  (*What the free plan allows in a day*).
+- **The CPU there has not been measured.** A Worker's clock stands still while its
+  code runs, so the relay cannot time its own pushes there. It goes by the size
+  of the room instead: the fuller, the longer between two pushes, as on Node.
+- **Memory** is 128 MB for the object, against the 207 MB Fly's machine gave, so
+  the clips on the floor are held to 20 MB in all instead of 40.
+
+A bigger or keener room wants a rehearsal first, and perhaps the paid plan, which
+is a cost, so a decision. On Fly the figures above say the same 100: a keen 100
+stays quick until the burst balance is gone (about an hour), then runs about a
+second late; the answer there is a performance CPU for that night (`[[vm]]` in
+`fly.toml`).
+
+### What the free plan allows in a day
+
+Cloudflare's pages on Durable Objects pricing and limits, read 27 Dec 2026: a
+day has 100,000 requests, 13,000 GB-s, 100,000 rows written and 5 million read.
+Twenty messages in on a socket count as one request; messages out are free. The
+day turns at 00:00 UTC: 10:00 in Brisbane, 11:00 in Sydney in summer, so one
+night falls inside one day. **Past a limit the app is down for everybody until then**, and
+nothing is charged.
+
+| what | figure | measured or worked out |
+|---|---|---|
+| An open page, in a room where things happen | 0.31 messages a second | measured with 100 of them, 28 Dec 2026 (`npm run cf:night`) |
+| The same page open for 5 hours | 280 requests | worked out |
+| An open page where nobody does anything | 450 requests in 5 hours | worked out: it asks every 2 s while it hears nothing |
+| A wristband, or a staff page, for 5 hours | 450 requests each | worked out: they ask every 2 s too |
+| A phone locked or in another app | 15 requests in 5 hours | worked out, at once a minute |
+| One phone opening the app for the first time | up to 30 requests | worked out: the app is 22 files |
+| One save of the night | 1 row | measured in Cloudflare's runtime, on a laptop |
+| Saves and alarms in a show of 5 hours | 9,000 rows | measured the same way: 0.5 a second |
+| Saves and alarms, all day long | 46,000 rows at most | worked out: every 2 s, and every 30 s |
+| The relay awake all day | 10,800 GB-s | worked out: 128 MB for 86,400 s |
+
+A show of 5 hours with 100 phones, every one open the whole time, and 2 staff
+pages came to 29,800 requests: 28,500 for messages and 1,300 for opening the app
+for the first time. That is under a third of the day. With 4 wristbands, 3 more
+staff pages and 50 clips seen by everybody it is about 38,000. A real room pockets
+its phones, so it uses less. If every page sat in a silent room, 100 of them would take
+46,000. What does not fit is about 200 lines open for 5 hours in the worst case: 200
+phones that never lock in a room where nothing happens, or 100 with a wristband each.
 
 Re-measure after any change to `viewFor()` or the push path:
 `node scripts/load.mjs --phones 50,100,150 --secs 45`, and the calm variant
@@ -351,13 +393,24 @@ its limit: 207M gave `heap limit 259 MB`, as on Fly. The cgroup counts the
 relay's own memory and the page cache it makes, where `rss` (the load line)
 also counts file pages Node shares with others, so read both.
 
-Every figure above is a laptop's, or a laptop's Linux; the relay now says its
-own, in its log, so the Fly machine's can stand beside them (the next
-section).
-
 ## Reading the relay's own load
 
-The relay writes `load:` lines to its log (`flyctl logs -a on-the-beat
+**On Cloudflare** there are no `load:` lines: a Worker's clock stands still while
+its code runs, so it cannot time itself. Look at two places instead:
+
+- `npx wrangler@4 tail on-the-beat` shows the log, and stops with Ctrl+C. **Nothing is kept**, so
+  start it before doors and leave the window open if you want to know the next day what went
+  wrong. What is said on an open line may show only once that phone's line closes. It also prints a line
+  for each page opened: do not save it to a file, since the fuller format has visitors' addresses in it. A
+  line that says `threw` is a bug to fix the next day; `night: cannot write` means that a restart would
+  lose what came after it. A page that shows Cloudflare's error 1027 is the day's request limit;
+  error 1102 is the CPU or memory limit.
+- The dashboard, *Workers & Pages*, `on-the-beat`: *Metrics* for requests and
+  errors. *Logs* there stays empty.
+
+The rest of this section is for a relay on a machine of its own.
+
+There the relay writes `load:` lines to its log (on Fly, `flyctl logs -a <app>
 --no-tail`, or without `--no-tail` to watch). One at start:
 
     load: node v24.15.0, heap limit 4288 MB on a machine with 16236 MB
@@ -508,6 +561,20 @@ here has it open. On the staff page, *THE SHOW*:
    were on, and meetings whose number has run out can bring it back
    themselves.
 
+## During the night: a staff phone is lost, flat, or changes hands
+
+1. On the other phone open `/staff`, choose the venue and type the passcode from
+   the paper. Everything is there: open asks, the team board, closed cards, times.
+2. Tap **NOTIFY THIS DEVICE** and tap the page once, so that it can sound. Neither comes
+   over from the old phone, and nor does your name: *I'VE GOT THIS* asks for it again.
+3. An ask that the old phone answered still says *<your name> is on the way*. If you still
+   are, tap **I'M GOING TOO**. If nobody is, tap **NOBODY IS GOING**, so that the one who asked is told.
+4. Old phone lost: **SIGN OUT THE OTHERS**, then **SIGN THEM OUT**. Everybody else on the
+   team has to sign in again. If the paper went with it, the passcode is out: change it
+   when the night is over, since that restarts the relay (docs/staff-page.md).
+
+A phone that only lost its signal, or was closed with notifications on, comes back signed in by itself.
+
 ## During the night: naming the first song
 
 When the headliner's first song starts: *First song* on the staff page, tap
@@ -526,20 +593,27 @@ The answer lasts the night, a restart included, and goes at 06:00.
 
 ## If the relay must restart mid-show
 
-`flyctl machine restart -a on-the-beat` (or a deploy, which *Before doors*
-ruled out): ~5-60 s down, then the night carries on: people keep their
-rooms, cards, handles, blocks and matches; staff stay signed in with
-tonight's reports; a wristband goes straight back to its person; the clips
-on LET'S DANCE! come back from `/data/night-clips/`. Lost: a clip sent in
-the last moment before the stop, and any pairing still waiting for its YES. Bands
-reconnect by themselves; phones reconnect on the next look. The log says
-`night: carried on from /data/night.json — …` with the counts.
+There is no restart button on Cloudflare. A new version is the restart:
+`npm run cf:deploy`, or `npx wrangler@4 rollback <Version ID> -c cloudflare/wrangler.jsonc` if the
+latest version is what broke it, with the id you wrote down before doors. **One rollback does not carry the night on:** to a version
+from before nights were sealed with a key (docs/running.md). It cannot read tonight, so the
+room starts empty and staff sign in again. Cloudflare may also restart the object by itself,
+at any time. The night carries on from the object's storage: people keep their
+rooms, cards, handles, blocks and matches; staff stay signed in with tonight's
+reports and everything they had set; a wristband goes straight back to its person;
+the clips on LET'S DANCE! come back too. Lost: up to the last two seconds, a clip
+that arrived in them (one still on its way is sent again), and any pairing still waiting for its YES. Bands reconnect by
+themselves; phones reconnect on the next look. The log says
+`night: carried on from /data/night.json — …` with the counts. (That path is a
+name inside the object's storage, not a disk.)
 
-If the machine will not start at all and the log blames the volume, the
-host's drive has failed: `flyctl volumes create night -r syd -s 1
---scheduled-snapshots=false -a on-the-beat --yes`, then deploy. The night
-starts empty; staff devices turn their notifications on again at their next
-sign-in.
+Tried on 27 Dec 2026 in Cloudflare's runtime on a laptop, with a meeting on and 13
+things set by staff: all of it was there afterwards. How many seconds a deploy
+takes with a full room has not been measured.
+
+If every page says it cannot connect, look at the day's use first (*What the free
+plan allows in a day*): past a limit nothing here helps until 10:00 in Brisbane.
+Only the paid plan lifts it.
 
 ## After
 

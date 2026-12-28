@@ -89,7 +89,7 @@ test('a relay built from this repository passes every check, and says which ones
   await withRelay({ shows: showsFile }, async (relay, url) => {
     const result = await preflight(url);
     assert.deepEqual(statuses(result), {
-      'app opens': 'ok', 'app headers': 'ok', 'app policy': 'ok', 'staff page': 'ok', shows: 'ok', socket: 'ok', 'origin guard': 'ok',
+      'app opens': 'ok', 'app headers': 'ok', 'app policy': 'ok', 'staff page': 'ok', shows: 'note', socket: 'ok', 'origin guard': 'ok',
     });
     assert.equal(result.ok, true);
     assert.deepEqual(result.checks.map((c) => c.name), ['app opens', 'app headers', 'app policy', 'staff page', 'shows', 'socket', 'origin guard']);
@@ -97,13 +97,13 @@ test('a relay built from this repository passes every check, and says which ones
   });
 });
 
-test('the shows check notes a list that is only the one that ships with the relay, and the run is still ready', async () => {
+test('the shows check passes the list that is in this checkout, and says that it is', async () => {
   await withRelay({}, async (relay, url) => {
     const result = await preflight(url);
     const shows = named(result, 'shows');
-    assert.equal(shows.status, 'note');
-    assert.ok(shows.detail.includes('ships with the relay') && shows.detail.includes('/data/shows.json'), shows.detail);
-    assert.equal(result.ok, true, 'a note is not a failure');
+    assert.equal(shows.status, 'ok');
+    assert.ok(shows.detail.includes('the same as relay/shows.json here'), shows.detail);
+    assert.equal(result.ok, true);
   });
 });
 
@@ -413,7 +413,8 @@ test('the command prints each check and exits 0 for a relay that is ready, and l
     assert.equal(code, 0, out + err);
     for (const name of ['app opens', 'app headers', 'app policy', 'staff page', 'shows', 'socket', 'origin guard']) assert.ok(out.includes(name), name);
     assert.ok(out.includes('READY'), out);
-    assert.ok(out.includes('flyctl machine list'), 'what no script can see is said: ' + out);
+    assert.ok(out.includes('wrangler@4 deployments list') && out.includes('10:00 in Brisbane'), 'what no script can see is said: ' + out);
+    assert.ok(!out.includes('flyctl'), out);
   });
 });
 

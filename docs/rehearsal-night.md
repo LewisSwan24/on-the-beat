@@ -38,10 +38,10 @@ relay; `-- --json` prints the result alone.
 
 - **Passes when** it says `READY`. Notes are not failures: until step 3's
   switch is turned it notes that the app is under its framing rule only, and
-  until step 4 is done that the shows are the four that ship with the relay.
+  it notes a show list that is not the one in this checkout.
 - A fail names what to look at first. A certificate no band trusts means the
   bands need a reflash (`firmware/src/relay_roots.h` holds the roots).
-- It cannot see the machine count, a band, or a staff phone; it prints those
+- It cannot see the day's use, a band, or a staff phone; it prints those
   as the part that is still a person's.
 - **Then** run it again from the venue's network (step 5) and once more just
   before doors.
@@ -56,7 +56,7 @@ Origin check came in on 29 Sep 2026.
 
 The app's Content-Security-Policy is on main and proven in headless Chrome and
 headless WebKit, but the live app still runs under the framing rule alone, and
-`fly.toml` holds it there (`APP_CSP = "framing-only"`), so a deploy does not
+`cloudflare/wrangler.jsonc` holds it there (`"APP_CSP": "framing-only"`), so a deploy does not
 wait on this try; the try is what turns the policy on. The open question is
 how Safari on a real iPhone reads `connect-src 'self' ws: wss:`. That can be
 tried without a deploy: `npm start` serves the policy already (a relay with
@@ -77,9 +77,9 @@ a minute or two before a phone looks the address up.
   so what is refused shows only as one of those failing.
 - If Safari refuses anything, write down which feature failed and amend
   `APP_POLICY` in `relay/server.js` with a test before any deploy.
-- **Then** turn it on: delete the `APP_CSP` line in `fly.toml` (or write
-  `"full"`), change the test in `tests/deploy.test.js` that pins it, run the
-  suite, and deploy (step 4). Record the try in the docs/not-done.md bullet *The phone
+- **Then** turn it on: write `"full"` for `APP_CSP` in `cloudflare/wrangler.jsonc`
+  (and in `fly.toml`, for whoever hosts it there), change the tests that pin it
+  (`tests/cloudflare.test.js`, `tests/deploy.test.js`), run the suite, and deploy (step 4). Record the try in the docs/not-done.md bullet *The phone
   app's Content-Security-Policy is written and locally proven, not yet live*,
   in *Abuse resistance* (*Framing, referrers, injected script* ends on the
   policy waiting for an iPhone), and in
@@ -87,28 +87,22 @@ a minute or two before a phone looks the address up.
 
 ### 4. Deploy main, then the venue's shows and passcode
 
-Our call, between nights: `npm run image-check` first (it rehearses
-the image build without Docker and fails on a mistake a deploy would only show
-once it had started), then `flyctl deploy --ha=false --remote-only`
-ships everything on main since the last deploy (docs/running.md): the shows
-override, the relay's own load lines, the pages' own fonts, and the app's
-policy only once `fly.toml` no longer holds it back (step 3). The override
-changes nothing until a file is on the volume.
+Our call, between nights: put the rehearsal venue's real list in
+`relay/shows.json` (*Changing tonight's shows* in `docs/show-night.md`) and check it
+with `npm run shows`. Then `npm run cf:try`, which starts the packed relay in
+Cloudflare's own runtime on the laptop, and `npm run cf:deploy`, which ships
+everything in this checkout (docs/running.md). The app's policy goes with it only
+once `cloudflare/wrangler.jsonc` no longer holds it back (step 3).
 
-- **Do**, after the deploy: put the rehearsal venue's real list at
-  `/data/shows.json` and restart (*Changing tonight's shows* in
-  `docs/show-night.md`); make the venue's line with `npm run staff-code`, set
-  `STAFF_CODES` and restart (docs/staff-page.md).
-- **Passes when** `https://on-the-beat.fly.dev/api/shows` lists the venue, the
-  log says `shows: N from /data/shows.json`, the start of the log says
-  `app policy: the framing rule only (APP_CSP=framing-only)` (or `full`, once
-  step 3 has turned it on), and `npm run preflight` reads `READY` with no
+- **Do**, after the deploy: make the venue's line with `npm run staff-code` and set
+  the `STAFF_CODES` secret (docs/staff-page.md). Setting it restarts the relay.
+- **Passes when** `https://onthebeat.lewisdong.com/api/shows` lists the venue, the
+  staff page takes the passcode, and `npm run preflight` reads `READY` with no
   notes beyond the app's policy.
-- **Write down the start line.** `flyctl logs -a on-the-beat --no-tail` has
-  `load: node v…, heap limit N MB on a machine with M MB`. On 1 Oct 2026 it
-  read `node v24.21.0, heap limit 259 MB on a machine with 207 MB`; a line
-  that differs means the machine or the image changed under you
-  (`docs/show-night.md`, *Reading the relay's own load*).
+- **Write down the version, twice.** `npx wrangler@4 deployments list -c
+  cloudflare/wrangler.jsonc` ends with the one now live: look before the deploy, for the one to
+  go back to (`npx wrangler@4 rollback <Version ID> -c cloudflare/wrangler.jsonc`), and after
+  the secret is set, for the one you mean to run.
 - The passcode goes to the team on paper. It is never typed into a chat, a
   commit or this repository.
 
@@ -117,8 +111,8 @@ changes nothing until a file is on the volume.
 ### 5. Preflight again, from the venue's network
 
 Run `npm run preflight` on the venue's own Wi-Fi, not a phone's data, then the
-rest of *Before doors* in `docs/show-night.md`: `flyctl machine list -a
-on-the-beat` shows exactly one machine, started.
+rest of *Before doors* in `docs/show-night.md`: the live version is the one you
+meant, and the day's use has room left.
 
 ### 6. The venue walk
 
@@ -316,13 +310,14 @@ strong each is to the others over a real floor.
 
 ### 18. A restart with people in the room (optional, our call)
 
-`docs/show-night.md` says a restart takes about 5 to 60 s and the night
-carries on: rooms, cards, matches and sign-ins stay, bands go back to their
-people by themselves, phones reconnect on the next look, and the clips and any
-pairing waiting for `YES` are lost. That has been shown with stand-ins and the
-two bands, not with a room of people.
+`docs/show-night.md` says that the night carries on through a restart: rooms, cards,
+matches, clips and sign-ins stay, bands go back to their people by themselves,
+phones reconnect on the next look, and any pairing waiting for `YES` is lost.
+That has been shown with stand-ins, and on Fly with the two bands, not with a
+room of people.
 
-- **Do**: with the wearers mid-show, `flyctl machine restart -a on-the-beat`.
+- **Do**: with the wearers mid-show, `npm run cf:deploy` with nothing changed.
+  Time it on a phone: no figure from Cloudflare exists yet.
 - **Passes when** nobody has to pair again, no match is lost, and the staff
   devices are still signed in.
 
@@ -330,13 +325,11 @@ two bands, not with a room of people.
 
 - Write each result into its bullet in docs/not-done.md, in the style the bullets already
   have.
-- Read the night's `load:` lines (`flyctl logs -a on-the-beat --no-tail`) and
-  write down the most people on at once, the worst loop lag, and the most heap
-  and rss against their limits, and whether any line read `cpu` stuck near 6%
-  beside a loop lag of seconds (the shared CPU's quota, `docs/show-night.md`,
-  *The Fly machine's CPU is a quota*). They are the first figures from the
-  machine itself, whatever the crowd was; the capacity bullet in docs/not-done.md says
-  what they are next to.
+- Open the day's figures (dashboard, *Workers & Pages*, `on-the-beat`, *Metrics*, and
+  the Durable Object's own) and write down the requests, the GB-s, the rows written,
+  any error, and the most people on at once from the staff page. They are the first
+  figures from Cloudflare itself, whatever the crowd was; `docs/show-night.md`,
+  *What the free plan allows in a day*, says what was worked out beforehand.
 - Collect the bands; `marker off` on any marker; charge everything.
 - The night file goes by itself at 06:00 venue time. Run `npm run preflight`
   the next day to see the relay as it is when nobody is in the room.
@@ -358,7 +351,7 @@ the show, between steps 11 and 17.
 
 ### 21. The December 2026 work, by hand
 
-Nothing built on `dev/next` in Dec 2026 has run on a phone or a band. Run
+Nothing built in December 2026 has run on a phone or a band. Run
 `npm test` and fix what it finds before this night. Then, with two guest
 phones, one paired band and one staff device, in this order: the parts that
 keep people safe come first.
@@ -412,21 +405,24 @@ keep people safe come first.
     it, and the person walking over is not left with a card that just went.
 18. **A spot closed under two people walking to it**, both phones locked.
     *Passes when* both phones and both wristbands say the meeting moved.
-19. **YOU OK? left unanswered** for five minutes. *Passes when* the one who
+19. **Two of the team on one ask.** Two staff phones tap ON THE WAY for the same ask in the same
+    second, then one takes it back. *Passes when* both see who is going, and the phone that
+    asked goes on saying that somebody is on the way.
+20. **A staff phone changed** in the middle of the show, as `docs/show-night.md` has it. *Passes
+    when* the new phone shows the open asks, sounds, and is notified while locked.
+21. **YOU OK? left unanswered** for five minutes. *Passes when* the one who
     asked is told once, with GET HELP beside it.
 
-- **Then** *The December 2026 work has been built, not tried* in
+- **Then** *The December 2026 work has been walked in a browser,
+  not on a real phone* in
   docs/not-done.md: strike what ran, and say on which phones.
 
 ## What this night cannot settle
 
 - **How many people one machine holds.** A rehearsal's crowd is small. The
   number to plan a door around, about 100 a venue, still comes from the laptop
-  rig (`docs/show-night.md`, *How many people fit*); the relay's own `load:`
-  lines show what a small crowd costs on the real machine, and say how far the
-  heap and memory limits are from the laptop's. Nor will a handful of people
-  spend the CPU quota's burst balance: a keen room of 100 takes about an hour
-  to spend it.
+  rig (`docs/show-night.md`, *How many people fit*). The night's figures show what a
+  small crowd costs on Cloudflare; they do not show how a full room feels.
 - **A crowd's WHO'S NEAR** (step 16): four bands cannot rank anything.
 - **The beat, fully.** It joined the bands on 14 Oct 2026 after a 120 BPM
   click track (docs/not-done.md). A lit card watched during the show says

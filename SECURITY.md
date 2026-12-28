@@ -1,7 +1,7 @@
 # Security
 
 On The Beat is one person's working build, run for real nights at real
-venues: a phone app, a relay on Fly.io (`https://on-the-beat.fly.dev`), a
+venues: a phone app, a relay on Cloudflare (`https://onthebeat.lewisdong.com`), a
 staff page per venue, and wristband firmware. A hole in any of them can reach
 people at a gig, so reports are welcome.
 

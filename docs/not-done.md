@@ -1,21 +1,23 @@
 # What is not done
 
-- **One machine and one volume.** The relay has a fixed address,
-  https://on-the-beat.fly.dev, and a restart carries the night on through a
-  file on the machine's own volume, but it is still one small machine: more
-  people than it holds needs more than one, and one volume means a failed
-  drive takes the relay down until a new volume is made (*Always on*, `docs/running.md`). Clips
-  are carried across a restart as files beside the night's
-  (`/data/night-clips/`, one a clip, gone with the clip at its hour, 40 MB
-  at most together). A clip still being written when the machine stops is
-  lost, and anything left in the folder that no clip uses is cleared at the
-  next start. A phone that used a
-  tunnel address starts over at the fixed one: a browser keeps the app's
-  storage per address.
+- **The night's key has only been tried on a laptop.** `npm run cf:try` runs it in
+  Cloudflare's own runtime with a local KV: what the object stores holds no name, venue or
+  id, a restart reads it back, and with the key gone it reads nothing. On the account
+  itself nobody has yet put the storage back and looked. A key that fails
+  is tried there too, with a KV that is made to fail; how long Cloudflare's own KV
+  lags after a move is known from its pages alone.
+- **One relay for everybody.** The relay has a fixed address,
+  https://onthebeat.lewisdong.com, and a restart carries the night on, but it is one
+  Durable Object on Cloudflare's free plan: more people than it holds needs more than
+  one, and past a day's limit the app is down for everybody until 10:00 in Brisbane
+  (*What the free plan allows in a day*, `docs/show-night.md`). **No figure of its CPU
+  or memory with a full room on Cloudflare exists.** A clip that arrived in the
+  two seconds before the relay stops is lost. A phone that used a tunnel address starts over at the fixed one:
+  a browser keeps the app's storage per address.
   How many one machine holds was measured with `scripts/load.mjs`, a
   local-only rig that fills a venue with simulated phones and paired
   wristbands speaking the real protocols (join, arm, pick, wave, like, keep,
-  ping, and a band's heard report every 5 s) and never touches Fly. The relay's
+  ping, and a band's heard report every 5 s) and never touches the live relay. The relay's
   cost grows with the square of a venue's population, since every push works
   out each person's own view of everyone. On a laptop core (Ryzen 7 5800H,
   1 Oct 2026) a keen room (a wave every 6-14 s a person) took 16% of the core
@@ -45,37 +47,52 @@
   cgroup for a minute or two, the relay still paired every band and dropped
   nobody, but its event loop ran about 0.2 s late at p99 with 50 keen people,
   about a second late with 100 and two with 150. So about 100 people a venue
-  on the Fly machine is still the number to plan the door around, with the
+  is still the number to plan the door around, with, on a Fly machine, the
   quota as its caveat: a keen room of 100 would empty a full balance in about
   an hour on these figures. `docs/show-night.md` carries the numbers, the
   arithmetic, the health checks, band triage and what a restart costs
   mid-show.
   **Every one of those figures is a laptop's, or a laptop's Linux.** Fly's
   vCPU is not that core, the cgroup ran Node 22 where Fly runs 24, and the
-  rig's people are not a crowd. The relay says its own load in its log
-  (*Always on*, `docs/running.md`). Its start line on Fly, 1 Oct 2026, read `heap limit 259 MB on
+  rig's people are not a crowd. On a machine of its own the relay says its load in its log
+  (*Hosting it yourself*, `docs/running.md`). Its start line on Fly, 1 Oct 2026, read `heap limit 259 MB on
   a machine with 207 MB`: the VM gives the process 207 of its 256 MB, so 500
   calm people (182 MB in the cgroup) would be close to the wall there, and
   100 to 250 are not. Whether the quota bites is still unseen: no night with
   people has run on it, and the lines to watch are a `cpu` stuck near 6%
   beside seconds of loop lag.
-- **The December 2026 work has been built, not tried.** Everything on
-  `dev/next` from 24 Dec 2026 (the app in Chinese, settings, GET HELP, two who
-  came together, moving a meeting, notifications for guests, the calm and
-  dimmer wristband, GET HELP on the wrist, the staff page's new panels, seated
-  shows, quiet waves, views in parts, the full-room door, important notices,
-  questions to the team, quieter spots, languages, the marker list, the menu,
-  trying SAY HI alone, a quiz written by staff, more time on the wristband,
-  meeting between the sets, the team's log, pausing the app, taking your own
-  clips back, *Not for me*, spots staff can see, *I'm at the spot*, a time to
-  go and pronouns)
-  compiles. No test suite, browser, phone or
-  wristband has run it. The figures above were measured before views were
-  sent in parts, lists were capped at forty rows and phones nobody is looking
-  at were caught up only every four seconds, so what a room now costs is not
-  known: `scripts/load.mjs`, with and without `--whole` and
-  `--pocket 0.8`, is the measurement to make, and 400 people a room is a guess until it is.
-  One part has a figure: on 25 Dec 2026 the room alone, with no sockets, worked out and wrote every
+- **The December 2026 work has been walked in a browser, not on a real phone.** The
+  work of 24 and 25 Dec 2026 (the app in Chinese, settings, GET HELP, two who came
+  together, moving a meeting, meetings of up to four, the staff page's new panels,
+  pausing the app, the full-room door, the poster and the sheets to print, and the
+  rest) was used on 27 Dec 2026 in headless Chrome at 360 and 375 px, with several
+  phones and staff pages at once, in English and both kinds of Chinese, on Node; and
+  the staff settings, a meeting, the clips and a restart again on Cloudflare's own
+  runtime on the laptop. On 28 Dec what needs time to pass was walked with the relay's
+  and the phones' clocks moved on by hand: eight minutes alone at the spot, a number that
+  goes out, the word fifteen minutes after finding someone, the end of the show, and 06:00
+  with phones open, one of them with no signal. What was found broken was fixed. The wristband was a
+  stand-in that speaks the same messages. **Still to be tried by hand:** any of it on a
+  real iPhone or Android phone, notifications on a locked phone, buzzes, reading aloud
+  and the ready lines said aloud, a screen reader, the camera's own permission
+  question, sheets on paper, the new faces on real wristbands (the bands need
+  flashing first), a reader from Taiwan or Hong Kong for the Traditional Chinese, and
+  a real crowd. `docs/rehearsal-night.md`, step 20, is the list.
+  The figures above were measured before views were sent in parts, lists were capped at
+  forty rows and phones nobody is looking at were caught up only every four seconds. On
+  27 Dec 2026 the same rig on the same laptop, one run of 40 s each, read:
+
+  | room | cpu | loop lag p99 | wave seen again | dropped |
+  |---|---|---|---|---|
+  | 100 keen, 10 bands | 24% | 54 ms | 0.24 s | nobody |
+  | 200 keen, 20 bands | 32% | 134 ms | 0.37 s | nobody |
+  | 300, four fifths of the time in a pocket, 30 bands | 22% | 51 ms | 0.44 s | nobody |
+  | 400, the same, 40 bands | 22% | 67 ms | 0.36 s | nobody |
+
+  So 400 people a room holds on a laptop. On Cloudflare it has not been tried, and by
+  arithmetic 400 pages left open would pass the free plan's day.
+  
+  The room alone, with no sockets, on 25 Dec 2026 worked out and wrote every
   person's view for 300 people in 34 ms on a laptop, where the build before December
   took 85 ms, and a view was 4.4 KB instead of 18.6 KB. The median of nine passes, one run each.
 - **Who is near has not met a crowd.** On 27 Sep 2026 it ran on both real
@@ -171,7 +188,7 @@
   shows). That evening both moved to the always-on relay with one `relay`
   line each and no reflash; then, with no relay or tunnel on the laptop and
   both bands off its USB, the phone paired with a band through
-  https://on-the-beat.fly.dev and the band responded; a second device paired
+  https://onthebeat.lewisdong.com and the band responded; a second device paired
   the other, and a wave and a wave back between the two put `MEET` on both
   bands. A night's worth of battery, and the Plus's face button, are not
   tried. CI builds both envs with PlatformIO on every push and keeps each
@@ -264,13 +281,13 @@
   the engine family Safari reads `connect-src` with, opened the same page
   under it too, console empty, a socket join answered one frame each way;
   that narrows the Safari risk, but the real-phone check still stands. Pushing it
-  does not redeploy Fly, and a deploy no longer waits on it: `fly.toml` holds
-  the live phone app to the framing rule only (`APP_CSP = "framing-only"`,
+  does not ship it, and a deploy no longer waits on it: `cloudflare/wrangler.jsonc` holds
+  the live phone app to the framing rule only (`APP_CSP`, `framing-only`,
   read by the relay at start) until Safari's reading of
   `connect-src 'self' ws: wss:` has been tried on a real phone, which no
   iPhone has ever run. That try needs no deploy (`npm start`, `npm run
-  tunnel`), and turning the policy on is deleting that line and the test that
-  pins it (`docs/rehearsal-night.md`, step 3).
+  tunnel`), and turning the policy on is changing that line and the tests that
+  pin it (`docs/rehearsal-night.md`, step 3).
   **Left as they are** (staff review, 29 Sep 2026):
   `no staff page` and `wrong code` tell a guesser which venues have one; and
   scrypt's cost stays at 16 MiB a check for a 256 MB machine. A third, that a

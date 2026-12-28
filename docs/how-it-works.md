@@ -80,6 +80,9 @@ then the phone says the team does not know, and where to go instead, and says
 it again by itself (`app/lib/help.js`). After ten minutes out of reach it asks
 the person first. A full room lets in twenty more people who need the venue's
 team (`HELP_ROOM`), such as whoever scanned the sheet on a toilet door.
+*I'M OK NOW* says which ask it is for. Tapped with no signal it is kept, over a page
+loaded again too, and sent when there is one: the ask does not come back with it, and
+one made since, from the wristband for example, stays open (`tests/help.test.js`).
 
 *Meet between the sets*, in *How I like to meet*, puts a match made during a set at the
 break or after the show, as a seated night does for everybody. It holds if
@@ -110,8 +113,8 @@ tells the friend, and nobody else, which area they are in. And a phone can ask t
 - **`relay/`**: one Node process: the pages, and one room per venue over a
   WebSocket at `/api/ws`. One process on purpose: a host that scales out can
   put two phones at the same gig into two different rooms that share a name.
-  The night is held in memory and, with `NIGHT_FILE` set (on Fly), written
-  to that file so a restart carries it on (*Always on*, in `docs/running.md`). Without it,
+  The night is held in memory and, with `NIGHT_FILE` set, written
+  to that file (on Cloudflare, to the object's own storage) so a restart carries it on (*Always on*, in `docs/running.md`). Without it,
   stop the relay and the night is gone.
   - After a change the relay pushes each phone its own `viewFor()`, at
     most every 100 ms a room, so a burst of changes is one push. A room
@@ -154,8 +157,8 @@ tells the friend, and nobody else, which area they are in. And a phone can ask t
   - Clips are kept in memory, one on the floor per person, for an hour.
     The canvas says "it loops on the floor for an hour", and it does. Every
     room's clips together stay under 40 MB, about a hundred floor clips of
-    five seconds, which is what the Fly machine's 207 MB leaves room for
-    (`docs/not-done.md`, first bullet): past that the oldest go first, in
+    five seconds, which is what a machine with 207 MB leaves room for
+    (`docs/not-done.md`, first bullet), and under 20 MB on Cloudflare: past that the oldest go first, in
     whichever room they are. A posed photo is kept the same way: a JPEG of
     at most 300 KB, in the same one place per person.
     Each is served only to someone whose own view shows it (`docs/abuse-resistance.md`).
@@ -187,9 +190,9 @@ tells the friend, and nobody else, which area they are in. And a phone can ask t
     about 100 m, as the place of a room it makes, and it asks "Wrong
     place?" when the room it is in is more than 500 m away
     (`app/lib/where.js`, `docs/superpowers/specs/2026-10-13-venue-cards-design.md`).
-    A show may give its venue's `lat` and `lon`. `SHOWS` names a file to use instead (fly.toml sets
+    A show may give its venue's `lat` and `lon`. On a machine of your own `SHOWS` names a file to use instead (fly.toml sets
     `/data/shows.json`, on the volume), read at start, so the shows change
-    with a restart and not a deploy (`docs/show-night.md`). A file that is
+    with a restart and not a deploy (`docs/running.md`). A file that is
     missing or bad leaves this list, and the log says which; a bad entry is
     dropped and named, and never leaves the relay with no shows.
   - `relay/cards.js` is the cards, in order: each one's id, short name,
@@ -226,8 +229,9 @@ tells the friend, and nobody else, which area they are in. And a phone can ask t
   - `lib/net.js`: on every join the phone says again what it is (name, armed
     card, NOT NOW, pick), because the relay may have restarted without its
     night.
-    It asks every two seconds and takes six of silence as a dead socket,
-    since a socket can die without ever closing. Actions taken with no signal
+    When nothing has come for two seconds, or something it sent is not known
+    to have arrived, it asks; six seconds of silence is a dead socket, since a
+    socket can die without ever closing. Actions taken with no signal
     are queued: "Saved. It'll sync when you're out."
   - `lib/store.js`: the phone keeps its own record of the night in
     `localStorage` (where it was, what it did, who it met) and, for good,

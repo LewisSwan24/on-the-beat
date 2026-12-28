@@ -1,6 +1,6 @@
 # Abuse resistance
 
-The relay is a standing public process (on Fly.io, or behind a tunnel), so the pairing surface
+The relay is a standing public process (on Cloudflare, on a host of your own, or behind a tunnel), so the pairing surface
 was red-teamed and hardened. A red/blue pass found and closed:
 
 - **Guessing a wristband's four letters.** The code space is only 279,841, and
@@ -8,7 +8,8 @@ was red-teamed and hardened. A red/blue pass found and closed:
   wristband. Now every pairing attempt, right letters or wrong, and every
   unproven claim is throttled: five per socket and twenty per address
   a minute. The address is the real client, so one attacker cannot spend the
-  whole room's budget. On Fly.io it is `fly-client-ip`, which Fly's proxy sets
+  whole room's budget. On Cloudflare it is `cf-connecting-ip`, which Cloudflare sets
+  itself. On Fly.io it is `fly-client-ip`, which Fly's proxy sets
   from the connection it accepted, read only because `CLIENT_IP_HEADER` names
   it. The proxy also replaces one a client sends, as measured on
   29 Sep 2026: six sockets that each sent a different `fly-client-ip` still
@@ -139,12 +140,12 @@ was red-teamed and hardened. A red/blue pass found and closed:
   machine do the square of the room for each, and stalled every venue on
   it. Now a room's views go out at most every 100 ms, carrying every change
   before them, and a socket has a budget of 40 frames at once, earned back
-  at 20 a second. A phone or a wristband says about one every two seconds
+  at 20 a second. A phone or a wristband says at most about one every two seconds
   and a reconnect about a dozen at once; a socket past its budget is closed
   as `too fast` (4003) before its frame is read. The second review found it.
 - **A venue with no ceiling.** Nothing limits how many people a venue holds:
   `join` is open, a venue's Wi-Fi puts a whole crowd behind one address (so a
-  limit per address would turn real people away), and the only bound is Fly's
+  limit per address would turn real people away), and on Fly the only other bound was its
   2,500 connections. A room costs the square of its people, so one client
   holding a thousand sockets in one venue pins the CPU (a full round of views
   took about 4 s at 1000 people on a laptop core). Since Dec 2026 a room takes
@@ -157,8 +158,8 @@ was red-teamed and hardened. A red/blue pass found and closed:
   what the door is planned around (*What is not done*, first bullet). What the third review
   (1 Oct 2026, the code since 29 Sep) did fix is that the handle memo had made
   a room's memory square as well, at about 62 bytes a pair: 58 MB at 1000
-  people and 151 MB at 1500, against the 207 MB the Fly machine gives its
-  process, so a flood that used to stall the relay could now kill it. A
+  people and 151 MB at 1500, against the 207 MB a Fly machine gives its
+  process (and 128 MB for everything on Cloudflare), so a flood that used to stall the relay could now kill it. A
   relay's rooms now share one budget of 400,000 held pairs (about 25 MB), and a
   pair past it is worked out each time, as it was before any were held and to
   the same handle. `tests/room-handles.test.js` and
@@ -234,7 +235,7 @@ was red-teamed and hardened. A red/blue pass found and closed:
   on. The tests make Node itself throw once to hold both.
 - **Framing, referrers, injected script.** Every response says
   `Referrer-Policy: no-referrer`, and over https `Strict-Transport-Security`
-  for a year (Fly's proxy says which; not for subdomains, no preload).
+  for a year (the host says which; not for subdomains, no preload).
   Every page says `X-Frame-Options: DENY` and `frame-ancestors 'none'`, so no
   other site can frame it and steal a tap. The staff page also carries a
   full Content-Security-Policy: its own scripts, styles, fonts, worker,
@@ -250,8 +251,8 @@ was red-teamed and hardened. A red/blue pass found and closed:
   show, a socket round trip, a blob in a `<video>`) with no refusal in the
   console, and headless WebKit, the engine family Safari reads
   `connect-src` with, opened it with an empty console and a socket join
-  answered. The live machine still serves the framing rule only, and
-  `fly.toml` holds it there (`APP_CSP = "framing-only"`) until Safari's
+  answered. The live relay still serves the framing rule only, and
+  `cloudflare/wrangler.jsonc` holds it there (`APP_CSP`, `framing-only`) until Safari's
   reading of `connect-src` has been tried on a real iPhone
   (`docs/not-done.md`).
 - **Other sites' pages driving the socket.** The socket used to open for
@@ -318,8 +319,11 @@ was red-teamed and hardened. A red/blue pass found and closed:
   wristband and joins no room. It still holds
   names, contacts and reporters' words, as the relay's memory does; it is
   written readable by its owner only, is removed once the night holds
-  nothing, is never read on another night, and Fly keeps no snapshot of it
-  (`tests/restart.test.js`, `tests/deploy.test.js`).
+  nothing, and is never read on another night
+  (`tests/restart.test.js`, `tests/deploy.test.js`). On Fly no snapshot of it was
+  kept. On Cloudflare the storage under it can be put back to any point in the last 30
+  days, so there it is sealed with a key that ends with the night (docs/running.md,
+  `tests/seal.test.js`).
 - **Staff notifications.** The relay calls a push service only at an
   address on its own hosts: `fcm.googleapis.com`,
   `android.googleapis.com`, or a name under `push.apple.com`,

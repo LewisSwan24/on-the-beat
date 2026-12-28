@@ -2,7 +2,7 @@
 
 <picture><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset=".github/images/hero-zh-phone-dark.webp"><source media="(max-width: 767px)" srcset=".github/images/hero-zh-phone-light.webp"><source media="(prefers-color-scheme: dark)" srcset=".github/images/hero-zh-dark.webp"><img src=".github/images/hero-zh-light.webp" width="880" alt="On The Beat。在演出现场和陌生人搭上话，然后它就退到一边。一个只管一晚、一个场地的手机应用，想戴手环也可以，为昆士兰大学的 DECO3500 课程做的。图里有两个手机界面：等着选中的 SAY HI 卡片，以及表示打招呼的蓝色屏幕，附近还有一个人也在打招呼。"></picture>
 
-<a href="https://on-the-beat.fly.dev"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-app-zh-dark.webp"><img src=".github/images/btn-app-zh-light.webp" height="44" alt="打开应用"></picture></a> <a href="https://github.com/LewisSwan24/on-the-beat/wiki"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-wiki-zh-dark.webp"><img src=".github/images/btn-wiki-zh-light.webp" height="44" alt="看 Wiki"></picture></a> <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-lang-zh-dark.webp"><img src=".github/images/btn-lang-zh-light.webp" height="44" alt="English"></picture></a>
+<a href="https://onthebeat.lewisdong.com"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-app-zh-dark.webp"><img src=".github/images/btn-app-zh-light.webp" height="44" alt="打开应用"></picture></a> <a href="https://github.com/LewisSwan24/on-the-beat/wiki"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-wiki-zh-dark.webp"><img src=".github/images/btn-wiki-zh-light.webp" height="44" alt="看 Wiki"></picture></a> <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/btn-lang-zh-dark.webp"><img src=".github/images/btn-lang-zh-light.webp" height="44" alt="English"></picture></a>
 
 https://github.com/user-attachments/assets/4881ab35-b553-4f08-b1fe-21d7e0aba578
 
@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/285e91b7-d538-46fe-ac64-047810623006
 
 ## 试一试
 
-在两部手机上打开 https://on-the-beat.fly.dev，不用注册，也不用密码。中继服务器是悉尼的一台 Fly.io 机器，一直开着。每晚到场地当地时间 06:00 结束。
+在两部手机上打开 https://onthebeat.lewisdong.com，不用注册，也不用密码。中继服务器在 Cloudflare 上，有人打开时就会启动。每晚到场地当地时间 06:00 结束。
 
 ## 手环
 
@@ -63,7 +63,7 @@ npm run tunnel       # 给真手机一个 https 地址（需要先装 cloudflare
 | 文档 | 内容 |
 |---|---|
 | [docs/how-it-works.md](docs/how-it-works.md) | 四条承诺分别在哪里守住，中继和应用是怎么搭的 |
-| [docs/running.md](docs/running.md) | 所有命令、CI、部署到 Fly 和密码 |
+| [docs/running.md](docs/running.md) | 所有命令、CI、部署和密码 |
 | [docs/staff-page.md](docs/staff-page.md) | 工作人员页面、登录和通知 |
 | [docs/wristband.md](docs/wristband.md) | 手环固件：配对、招手、见面、定位标记和电源 |
 | [docs/wristband-guide.md](docs/wristband-guide.md) | 手环一步步怎么用：开机、Wi-Fi、配对、每个按键、出问题怎么办 |

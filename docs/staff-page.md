@@ -1,7 +1,7 @@
 # The staff page
 
 Every report reaches the venue's own team at `/staff`
-(https://on-the-beat.fly.dev/staff), within a second
+(https://onthebeat.lewisdong.com/staff), within a second
 (`docs/superpowers/specs/2026-09-28-staff-reports-design.md`).
 
 - **Only where there is a team.** Each view tells the phone whether its
@@ -30,7 +30,8 @@ Every report reaches the venue's own team at `/staff`
   person's band then and now, or that they left; the reporter's band then;
   and the reporter's own few words, if any. Never a name, a contact, a
   photo, a handle, or who reported. Open reports come first; *HANDLED* dims
-  one on every screen at the venue, and *REOPEN* brings it back.
+  one on every screen at the venue, and *REOPEN* brings it back. After more than a minute it
+  comes back as nobody's: it calls again until somebody answers.
 - **A new report** flashes the top of the page, counts in the tab's title,
   `(2) Staff · Suncorp Stadium, Brisbane · BRUNO MARS`, and plays two short
   notes once a tap on the page has let it make sound.
@@ -58,7 +59,11 @@ Every report reaches the venue's own team at `/staff`
   their phone and wristband. If nobody presses that or *I'VE GOT THIS*
   within two minutes the page sounds and the devices are notified again,
   three times at most, and after three minutes the phone tells its person to
-  go to a member of staff. They can press *I'M OK NOW* themselves. The team
+  go to a member of staff. Each of the team says *ON THE WAY* for themselves, and the card names who is going and since when: a
+  second person sees *I'M GOING TOO*. Whoever asked is told that nobody is coming only when the last of them takes it back, which
+  asks once first. *NOBODY IS GOING* is for a colleague who said it and did not go. After five minutes with nothing handled the
+  card says to make sure that somebody got there, and every device sounds and is notified once more. Cards that have just moved take no tap for a moment, so that one meant for one
+  person does not land on another. They can press *I'M OK NOW* themselves. The team
   can write back, with a ready line or its own: only that person's phone
   shows it, and their wristband says `TEAM: SEE PHONE`.
 - **Three tabs.** *REPORTS*, *THE SHOW* (notices, times, the opener) and *THE
@@ -66,7 +71,8 @@ Every report reaches the venue's own team at `/staff`
   asking for help stands above all three.
 - **What it is about, who has it, and notes.** A report can carry one of a
   few kinds, and urgent ones come first. *I'VE GOT THIS* puts a name on it
-  for the team (kept on that device until its sign-in ends), and *ADD A NOTE*
+  for the team (kept on that device until its sign-in ends; if two tap it at once the first has it, and taking it over from
+  somebody asks first), and *ADD A NOTE*
   leaves the team a line. Neither reaches a phone.
 - **The team board.** Up to thirty short lines for the rest of the team, tied
   to no report, each with a time and the name its writer goes by. *DONE* takes
@@ -163,7 +169,7 @@ Every report reaches the venue's own team at `/staff`
 - **Wristbands back.** *ASK FOR THEM BACK* puts `HAND ME BACK` on every
   wristband being worn at the venue and a line on its person's phone, until
   that wristband is unpaired or the team stops asking.
-- **Finding a report. With more than three, *TO DO*, *MINE* and *ALL ABOUT
+- **Finding a report.** With more than three, *TO DO*, *MINE* and *ALL ABOUT
   THEM* narrow the list.
 - **Notices for later, and tonight in numbers.** A notice can be written now
   for a time tonight. The numbers are counts of people, with any under five
@@ -232,22 +238,32 @@ characters, twice, or Enter for one made for you: three groups of four
 letters and digits, such as `k7m2-q9xr-4twd`, shown once in that terminal
 and kept nowhere. It never shows a passcode you type, and prints one line
 such as `"suncorp-stadium-bruno-mars": "scrypt$16384$8$1$…"`. Put every venue's line
-between braces, separated by commas, in a file outside the repository as
-one line, `STAFF_CODES={"suncorp-stadium-bruno-mars": "scrypt$…"}`, then:
+between braces, separated by commas, in a file outside the repository, with
+nothing else in it: `{"suncorp-stadium-bruno-mars": "scrypt$…"}`. Then, in PowerShell:
 
 ```
-flyctl secrets import --stage < staff-codes.env   # PowerShell: Get-Content staff-codes.env | flyctl secrets import --stage
-flyctl deploy --ha=false --remote-only            # between nights: it restarts the one machine
+Get-Content staff-codes.json | npx wrangler@4 secret put STAFF_CODES -c cloudflare/wrangler.jsonc
 ```
 
-and delete the file. A mistake in `STAFF_CODES` stops the relay starting,
-with the venue named and the entry never printed. Locally,
-`STAFF_CODES='{…}' npm start`; under `npm run dev` the page is
+(in a Unix shell, `npx wrangler@4 secret put STAFF_CODES -c cloudflare/wrangler.jsonc < staff-codes.json`;
+with no file given it asks for the value.) This ships a new version of the relay by
+itself, which restarts it, so do it between nights. `npx wrangler@4 secret list -c
+cloudflare/wrangler.jsonc` shows that the secret is there, never what it holds, so
+it cannot be read back: keep every venue's line where you keep passwords, or make
+them all again next time. The secret is replaced whole: a venue left out loses its
+page.
+
+On a relay of your own it is the environment variable `STAFF_CODES`, and on
+Fly.io `flyctl secrets set`.
+
+Either way, delete the file. A mistake in `STAFF_CODES` stops the relay starting,
+with the venue named and the entry never printed. Locally, in PowerShell,
+`$env:STAFF_CODES = Get-Content staff-codes.json; npm start` (in a Unix shell, `STAFF_CODES="$(cat staff-codes.json)" npm start`); under `npm run dev` the page is
 `http://localhost:5178/staff.html`.
 
 **To sign everyone out at a venue**, or to close a passcode that has
 leaked, make its line again (with the same passcode if it is to stay: the
-salt is new, so the entry is), put it into `STAFF_CODES`, and set the secret
-and deploy as above. The machine restarts, and every sign-in made under the
+salt is new, so the entry is), and set `STAFF_CODES` as above. The relay
+restarts, and every sign-in made under the
 old entry ends with it: the page asks for the passcode again, and the
 notifications those sign-ins held stop. The log says how many, and no venue.

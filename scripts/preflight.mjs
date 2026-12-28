@@ -1,6 +1,6 @@
 // ON THE BEAT — is a relay ready for doors?
 //
-//   npm run preflight                            # https://on-the-beat.fly.dev
+//   npm run preflight                            # https://onthebeat.lewisdong.com
 //   npm run preflight -- http://localhost:8790   # any other relay, with its scheme
 //   npm run preflight -- --json                  # the same result, for a script to read
 //
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { APP_POLICY, FRAMING_ONLY, STAFF_POLICY, WS_PATH, loadShows } from '../relay/server.js';
 
-export const DEFAULT_RELAY = 'https://on-the-beat.fly.dev';
+export const DEFAULT_RELAY = 'https://onthebeat.lewisdong.com';
 
 /** A certificate with fewer days than this left is a note: the host renews long before, so it is worth asking why not. */
 const CERT_NOTE_DAYS = 14;
@@ -218,7 +218,7 @@ export async function preflight(base = DEFAULT_RELAY, { timeoutMs = 8000, roots 
   checks.push(await run('app policy', async () => {
     const csp = app.headers['content-security-policy'];
     if (csp === APP_POLICY) return ['ok', 'the full app policy is live'];
-    if (csp === FRAMING_ONLY) return ['note', 'the framing rule only: held there on purpose (fly.toml, APP_CSP=framing-only) until an iPhone Safari try has passed (docs/not-done.md)'];
+    if (csp === FRAMING_ONLY) return ['note', 'the framing rule only: held there on purpose (cloudflare/wrangler.jsonc, APP_CSP) until an iPhone Safari try has passed (docs/not-done.md)'];
     if (!csp) return ['fail', 'no Content-Security-Policy on the app'];
     return ['note', 'a policy that is not this repository\'s APP_POLICY (a deploy from another commit?): ' + csp.slice(0, 60) + '...'];
   }));
@@ -243,8 +243,8 @@ export async function preflight(base = DEFAULT_RELAY, { timeoutMs = 8000, roots 
     const said = ids.length + ' listed: ' + ids.slice(0, 5).join(', ') + (ids.length > 5 ? ', ...' : '');
     const same = JSON.stringify([...ids].sort()) === JSON.stringify(shippedShowIds().sort());
     return same
-      ? ['note', said + ' - the same as the list that ships with the relay, so no /data/shows.json of its own is in effect (docs/show-night.md, "Changing tonight\'s shows")']
-      : ['ok', said];
+      ? ['ok', said + ' - the same as relay/shows.json here']
+      : ['note', said + ' - not the list in relay/shows.json here: it was shipped from another checkout, or the relay reads a SHOWS file of its own (docs/show-night.md, "Changing tonight\'s shows")'];
   }));
   checks.push(await run('socket', () => joinAndLeave(origin, timeoutMs)));
   checks.push(await run('origin guard', () => foreignOrigin(origin, timeoutMs)));
@@ -268,7 +268,8 @@ export function report({ base, ok, checks }) {
 
 const STILL_YOURS = `
 Still yours, since nothing here can see them (docs/show-night.md, "Before doors"):
-  - flyctl machine list -a on-the-beat shows exactly one machine, started.
+  - npx wrangler@4 deployments list -c cloudflare/wrangler.jsonc ends with the version you meant to run.
+  - The day's use has room left on Cloudflare's dashboard. The free plan's day starts at 10:00 in Brisbane.
   - A band on USB says (on it) at its console "show", on the venue's Wi-Fi.
   - The venue's passcode line is in STAFF_CODES, and each team phone has signed in at /staff and tapped NOTIFY THIS DEVICE.`;
 
